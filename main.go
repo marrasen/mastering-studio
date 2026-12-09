@@ -64,6 +64,7 @@ func main() {
 	iconOut := flag.String("write-icon", "", "write the icon, 256 pixels square, to this PNG file, and quit")
 	demo := flag.String("demo", "", "write six demo songs and a project of them to this folder, and open it")
 	look := flag.String("theme", "", "the theme to open in: mastering, light, contrast or dim")
+	open := flag.String("open", "", "open a dialog as the window opens, for -shot: export, settings, or plugin for the first of the track's chain")
 	flag.Parse()
 	paths := flag.Args()
 	// A project opened from the file manager comes as its path alone.
@@ -95,7 +96,13 @@ func main() {
 			log.Fatalf("mastering: -size %q: want a width and a height, as 1680x1040", *size)
 		}
 	}
-	o := options{file: *state, paths: paths, play: *play, shot: *shot, after: *after, size: geom.Sz(w, h), theme: *look}
+	switch *open {
+	case "", "export", "settings", "plugin":
+	default:
+		log.Fatalf("mastering: -open %q: want export, settings or plugin", *open)
+	}
+	o := options{file: *state, paths: paths, play: *play, shot: *shot, after: *after, size: geom.Sz(w, h), theme: *look,
+		open: *open}
 	if d := configDir(); d != "" {
 		o.settings = filepath.Join(d, "settings.json")
 	}
@@ -141,8 +148,11 @@ type options struct {
 	after time.Duration
 	size  geom.Size
 	// theme is the name of the theme to open in, or empty for the
-	// default.
+	// default, and open a dialog to open with the window: "export",
+	// "settings", or "plugin" for the views of the first plugin of the
+	// track's chain, where it is a Go plugin.
 	theme string
+	open  string
 	// plugins are more folders of plugins.
 	plugins []string
 	// settings is the file of what is kept across albums, and place

@@ -11,6 +11,7 @@ import (
 
 	"github.com/marrasen/gunim"
 	"github.com/marrasen/gunim/audio/driver"
+	"github.com/marrasen/gunim/geom"
 	"github.com/marrasen/gunim/install"
 	"github.com/marrasen/gunim/theme"
 	"github.com/marrasen/gunim/themeedit"
@@ -100,12 +101,21 @@ type settingsDialog struct {
 	// the first of each in firsts, and shows under it where a driver is
 	// chosen.
 	driver, rate, bits, buffer *widget.Dropdown
-	dither, auto               *widget.Checkbox
-	panel                      *widget.Button
-	note, now, path, problem   *widget.Label
-	pairs                      *widget.Dropdown
-	firsts                     []int
-	pairFold                   *widget.Fold
+	// tabs chooses the page; pages shows the chosen one, tab, of
+	// pageList.
+	tabs                     *widget.Tabs
+	pages                    *widget.Pages
+	pageList                 []gunim.Node
+	tab                      int
+	dither, auto             *widget.Checkbox
+	panel                    *widget.Button
+	note, now, path, problem *widget.Label
+	pairs                    *widget.Dropdown
+	firsts                   []int
+	pairFold                 *widget.Fold
+	// noteFold and problemFold hold the note and the problem, closed
+	// while each is empty, so neither leaves a blank line.
+	noteFold, problemFold *widget.Fold
 	// The look's: editor edits the theme called editing, and the
 	// dialog is wideLook wide on its tab. Then the updates'.
 	look, updates *widget.Dropdown
@@ -133,7 +143,11 @@ func newSettingsDialog(d SettingsDraft) *settingsDialog {
 	s.pairs.Label = "Outputs"
 	s.setPairs(d, nil)
 	s.pairs.OnChange = func(_ int, _ *gunim.UI) gunim.Intent { return set() }
-	s.pairFold = widget.NewFold(widget.Row(s.pairs), d.Output.Driver != "")
+	// The outputs sit under the driver, the room between them inside the
+	// fold, so a shut fold leaves none.
+	pairRow := widget.NewPad(widget.Row(s.pairs))
+	pairRow.Padding = theme.Fixed(geom.Insets{Top: 8})
+	s.pairFold = widget.NewFold(pairRow, d.Output.Driver != "")
 
 	rates := make([]string, len(outputRates))
 	for i, r := range outputRates {
@@ -165,20 +179,30 @@ func newSettingsDialog(d SettingsDraft) *settingsDialog {
 	s.buffer.SetSelected(nearestBuffer(d.Output.Buffer), nil)
 
 	s.note, s.now, s.path, s.problem = widget.NewLabel(""), widget.NewLabel(""), widget.NewLabel(""), widget.NewLabel("")
-	s.problem.Color = widget.DialogProblem
-	// The panel's button and the outputs show where there is a driver
-	// to choose.
-	output := widget.Row(s.driver)
-	if len(d.Drivers) > 0 {
-		output = widget.Column(widget.Row(s.driver, s.panel), s.pairFold)
+	// What the driver means for other programs, and how it plays now,
+	// under the controls, quieter than they are.
+	for _, l := range []*widget.Label{s.note, s.now, s.path, s.problem} {
+		l.Size, l.Color = widget.CaptionSize, widget.CaptionInk
 	}
+	s.problem.Color = widget.DialogProblem
+	// The outputs show where there is a driver to choose, and the
+	// control panel's button where one has a panel: an ASIO driver.
+	output := widget.Row(s.driver)
+	switch {
+	case len(d.Panels) > 0:
+		output = widget.Column(widget.Row(s.driver, s.panel), s.pairFold)
+	case len(d.Drivers) > 0:
+		output = widget.Column(output, s.pairFold)
+	}
+	output.Gap = theme.Fixed[float32](0)
 	sound := widget.NewForm()
 	sound.Add("Output", output).
 		Add("Sample rate", widget.Row(s.rate)).
 		Add("Bit depth", widget.Row(s.bits, s.dither)).
 		Add("Buffer", s.auto).
-		Add("", widget.Row(s.buffer))
-	soundPage := widget.Column(sound, s.note, s.now, s.path, s.problem)
+		Add("", widget.Row(s.buffer)).
+		Add("", s.status())
+	soundPage := sound
 
 	labels := make([]string, len(studioThemes))
 	for i, t := range studioThemes {
@@ -220,7 +244,16 @@ func newSettingsDialog(d SettingsDraft) *settingsDialog {
 		Add("", widget.Row(s.check))
 	updatesPage := widget.Column(updates, s.installNote)
 
-	tabs := widget.NewTabs([]string{"Sound", "Look", "Updates"}, soundPage, lookPage, updatesPage)
+	// The titles over the pages, which the dialog fits as each comes in,
+	// its height gliding with them.
+	pages := []gunim.Node{soundPage, lookPage, updatesPage}
+	s.pageList = pages
+	s.pages = widget.NewPages(soundPage)
+	s.pages.GlideHeight = true
+	// A bar of titles alone: the pages are s.pages's, shown from
+	// OnChange.
+	tabs := widget.NewTabBar("Sound", "Look", "Updates")
+	s.tabs = tabs
 	// The theme editor wants room for its controls and its preview side
 	// by side.
 	tabs.OnChange = func(i int, u *gunim.UI) gunim.Intent {
@@ -228,10 +261,18 @@ func newSettingsDialog(d SettingsDraft) *settingsDialog {
 		if i == lookTab {
 			dlg.Width = wideLook
 		}
+		from := geom.Pt(1, 0)
+		if i < s.tab {
+			from = geom.Pt(-1, 0)
+		}
+		s.tab = i
+		s.pages.Show(pages[i], from, u)
 		u.Invalidate()
 		return nil
 	}
-	dlg.Body = tabs
+	body := widget.Column(tabs, s.pages)
+	body.Cross = widget.CrossStretch
+	dlg.Body = body
 	dlg.SetButtons("Done", "")
 	dlg.OnAccept = widget.Sends(SettingsClosed{})
 	dlg.OnDismiss = widget.Sends(SettingsClosed{})
@@ -297,7 +338,20 @@ func (s *settingsDialog) fill(d SettingsDraft, u *gunim.UI) {
 		s.installNote.Text = "The studio takes newer releases once it is installed."
 	}
 	s.note.Text = driverNote(d.Output.Driver)
+	defer func() {
+		s.noteFold.SetOpen(s.note.Text != "", u)
+		s.problemFold.SetOpen(s.problem.Text != "", u)
+	}()
 	s.now.Text, s.path.Text, s.problem.Text = soundNow(d.Now), soundPath(d), soundProblem(d)
+}
+
+// status is the lines under the sound's controls, close together: the
+// driver's note, how it plays now, and what is wrong.
+func (s *settingsDialog) status() *widget.Flex {
+	s.noteFold, s.problemFold = widget.NewFold(s.note, false), widget.NewFold(s.problem, false)
+	col := widget.Column(s.noteFold, s.now, s.path, s.problemFold)
+	col.Gap = theme.Fixed[float32](2)
+	return col
 }
 
 // setPairs offers the pairs of the driver's outputs, the one kept

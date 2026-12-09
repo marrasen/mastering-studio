@@ -16,7 +16,7 @@ const rate = 44100
 
 // writeTrack writes a 24-bit WAV at 44.1 kHz: lead of silence, then a
 // 1 kHz sine at amp for body, then tail of silence.
-func writeTrack(t *testing.T, lead, body, tail time.Duration, amp float64) string {
+func writeTrack(t testing.TB, lead, body, tail time.Duration, amp float64) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "track.wav")
 	f, err := os.Create(path)

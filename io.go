@@ -19,9 +19,9 @@ import (
 // Layout, from y, and returns where they end.
 func (m *meters) paintIO(p *paint.Painter, f gunim.Frame, box geom.Size, y float32) float32 {
 	pal := colours(f.Theme)
-	shaped("IN", 10, true).Paint(p, geom.Pt(16, y), faded(pal.teal, 0.85))
+	shaped("IN", 10, true).Paint(p, geom.Pt(16, y), pal.head())
 	run := shaped("OUT", 10, true)
-	run.Paint(p, geom.Pt(box.W-16-run.Advance, y), faded(pal.teal, 0.85))
+	run.Paint(p, geom.Pt(box.W-16-run.Advance, y), pal.head())
 	bars := m.ioArea(box)
 	top, bottom := bars.Min.Y, bars.Max.Y
 	// The scale, between the two.

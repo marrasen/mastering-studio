@@ -143,7 +143,7 @@ func (t *transport) Children() []gunim.Node {
 }
 
 // Layout implements [gunim.Node]: the buttons left, the level right.
-func (t *transport) Layout(c gunim.Constraints, _ gunim.Frame, kids gunim.Children) geom.Size {
+func (t *transport) Layout(c gunim.Constraints, f gunim.Frame, kids gunim.Children) geom.Size {
 	size := c.Max
 	mid := size.H / 2
 	kids.At(6).Layout(gunim.Tight(geom.Sz(40, 40)))
@@ -165,7 +165,7 @@ func (t *transport) Layout(c gunim.Constraints, _ gunim.Frame, kids gunim.Childr
 		}
 	}
 	widths := func() float32 {
-		return 84 + 12 + pillWidth(t.match.words) + 8 + pillWidth(t.album.words) + 8 + pillWidth(t.bypass.words)
+		return 84 + 12 + pillWidth(f.Theme, t.match.words) + 8 + pillWidth(f.Theme, t.album.words) + 8 + pillWidth(f.Theme, t.bypass.words)
 	}
 	if !t.compact && size.W-widths() < timeX+timeRoom {
 		t.compact = true
@@ -185,7 +185,7 @@ func (t *transport) Layout(c gunim.Constraints, _ gunim.Frame, kids gunim.Childr
 		i int
 		b *pill
 	}{{3, t.match}, {5, t.album}, {7, t.bypass}} {
-		w := pillWidth(k.b.words)
+		w := pillWidth(f.Theme, k.b.words)
 		x -= w
 		kids.At(k.i).Layout(gunim.Tight(geom.Sz(w, 34)))
 		kids.At(k.i).Place(geom.Pt(x, mid-17))
@@ -227,7 +227,7 @@ func (t *transport) Paint(p *paint.Painter, f gunim.Frame, box geom.Size, kids g
 	if d, matched := t.r.state.matchDB(&tr); ok && matched {
 		words := fmt.Sprintf("%+.1f dB to match", d)
 		run := shaped(words, 10, false)
-		run.Paint(p, geom.Pt(t.matchMid-run.Advance/2, box.H/2+19), faded(pal.teal, 0.8))
+		run.Paint(p, geom.Pt(t.matchMid-run.Advance/2, box.H/2+19), pal.head())
 	}
 	for k := range kids.All {
 		k.Paint(p)

@@ -87,7 +87,7 @@ func writeDemo(dir string) (string, error) {
 		Gap: 2 * time.Second, Target: -14, Bits: 16, Dither: true, ExportDir: "Masters", Volume: 0.8,
 		Follow: FollowScroll, Curves: &curves}
 	for i, s := range demoSongs {
-		k := keptTrack{Title: s.title, File: files[i]}
+		k := keptTrack{Title: s.title, File: files[i], Chain: demoChain()}
 		if i%3 == 1 {
 			k.Edit.FadeOut = Fade{Length: 3500 * time.Millisecond, Curve: Natural}
 		}
@@ -99,6 +99,8 @@ func writeDemo(dir string) (string, error) {
 		{ID: 2, At: 77 * time.Second, Text: "Check the hats"}}
 	first.Edit.FadeIn = Fade{Length: 600 * time.Millisecond, Curve: Smooth}
 	first.Edit.FadeOut = Fade{Length: 4 * time.Second, Curve: Natural}
+	// Session B on the third song, to compare with the first.
+	p.B = &keptSession{Track: 2, Ref: -1}
 	b, err := json.MarshalIndent(p, "", "\t")
 	if err != nil {
 		return "", err
@@ -107,6 +109,20 @@ func writeDemo(dir string) (string, error) {
 }
 
 // writeSong writes s to a 16-bit WAV file at path.
+// demoChain is the chain on each demo song: four of the Go plugins
+// built in, at their own settings.
+func demoChain() []keptSlot {
+	var out []keptSlot
+	for _, id := range []string{"marrasen.eq", "marrasen.dynamics", "marrasen.imager", "marrasen.maximizer"} {
+		for _, c := range goChoices() {
+			if c.Class == id {
+				out = append(out, keptSlot{Path: goPath, Class: c.Class, Name: c.Name, Vendor: c.Vendor})
+			}
+		}
+	}
+	return out
+}
+
 func writeSong(path string, s demoSong) error {
 	f, err := os.Create(path)
 	if err != nil {

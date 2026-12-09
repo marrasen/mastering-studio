@@ -491,7 +491,7 @@ func (h *header) Children() []gunim.Node {
 
 // Layout implements [gunim.Node]: the settings right of the name, the
 // buttons at the right.
-func (h *header) Layout(c gunim.Constraints, _ gunim.Frame, kids gunim.Children) geom.Size {
+func (h *header) Layout(c gunim.Constraints, f gunim.Frame, kids gunim.Children) geom.Size {
 	size := c.Max
 	x := float32(260)
 	y := (size.H - 44) / 2
@@ -501,7 +501,7 @@ func (h *header) Layout(c gunim.Constraints, _ gunim.Frame, kids gunim.Children)
 		x += w + 10
 	}
 	// The button that measures, after the album's reading.
-	cw := pillWidth(h.calc.words)
+	cw := pillWidth(f.Theme, h.calc.words)
 	kids.At(4).Layout(gunim.Tight(geom.Sz(cw, 32)))
 	kids.At(4).Place(geom.Pt(540+max(shaped(h.album, 14, true).Advance, 110)+16, (size.H-32)/2))
 	right := size.W - 16
@@ -510,13 +510,13 @@ func (h *header) Layout(c gunim.Constraints, _ gunim.Frame, kids gunim.Children)
 		if i == 3 {
 			words = h.export.words
 		}
-		w := max(pillWidth(words), 96)
+		w := max(pillWidth(f.Theme, words), 96)
 		right -= w
 		kids.At(i).Layout(gunim.Tight(geom.Sz(w, 36)))
 		kids.At(i).Place(geom.Pt(right, (size.H-36)/2))
 		right -= 10
 	}
-	sw := max(pillWidth(h.save.words), 72)
+	sw := max(pillWidth(f.Theme, h.save.words), 72)
 	right -= sw
 	kids.At(6).Layout(gunim.Tight(geom.Sz(sw, 36)))
 	kids.At(6).Place(geom.Pt(right, (size.H-36)/2))
@@ -541,7 +541,7 @@ func (h *header) Paint(p *paint.Painter, f gunim.Frame, box geom.Size, kids guni
 	if len(h.r.state.Tracks) > 0 {
 		// The album's loudness, by the target's chip, as a chip reads.
 		x, y := float32(540), (box.H-44)/2
-		shaped("ALBUM", 9, true).Paint(p, geom.Pt(x, y+6), faded(pal.teal, 0.85))
+		shaped("ALBUM", 9, true).Paint(p, geom.Pt(x, y+6), pal.head())
 		c := pal.quiet(0.5)
 		if h.albumLoud {
 			c = loudnessColor(f.Theme, h.albumOff)

@@ -32,6 +32,8 @@ type rowLook struct {
 	gone             bool
 	thumb            []float32
 	thumbOf          *audioui.Wave
+	// shape is the thumbnail's outline, kept from frame to frame.
+	shape []paint.AreaPoint
 }
 
 // trackList is the album's tracks, or the references, a row each, in
@@ -112,7 +114,7 @@ func (l *trackList) show(s Album, u *gunim.UI) {
 		}
 		lk.progress.Animate(t.Progress, anim.Snappy)
 		if t.Wave != lk.thumbOf && t.Wave != nil {
-			lk.thumb, lk.thumbOf = t.Wave.Thumbnail(64), t.Wave
+			lk.thumb, lk.thumbOf = thumbShape(t.Wave.Thumbnail(96)), t.Wave
 		}
 	}
 	for id, lk := range l.rows {
@@ -438,16 +440,19 @@ func (l *trackList) paintRow(p *paint.Painter, f gunim.Frame, id int, lk *rowLoo
 		shapedFace(clock(lengthOf(t, s.gapOf(&t))), 10, false).Paint(p, geom.Pt(textX, row.Min.Y+30),
 			faded(pal.quiet(0.55), in))
 	}
-	// The waveform, small, under the title.
-	if lk.thumb != nil {
+	// The waveform, small, under the title: one shape, mirrored about
+	// its middle, in the colour of the session that has the track.
+	if n := len(lk.thumb); n > 1 {
 		w := row.Max.X - textX - 96
-		cw := w / float32(len(lk.thumb))
 		base := row.Min.Y + 48
+		c := faded(mix(pal.ink, tint, picked), (0.32+0.23*picked)*in)
+		lk.shape = lk.shape[:0]
 		for i, v := range lk.thumb {
-			h := max(1, 16*min(float32(math.Sqrt(float64(v)))*1.4, 1))
-			p.RRect(geom.Rc(textX+float32(i)*cw, base-h/2, max(cw-1, 1), h), 0.5,
-				paint.Solid(faded(mix(pal.ink, tint, picked), 0.35*in)))
+			x := textX + w*float32(i)/float32(n-1)
+			h := max(0.5, 8*v)
+			lk.shape = append(lk.shape, paint.AreaPoint{At: geom.Pt(x, base-h), Base: geom.Pt(x, base+h), Color: c, BaseColor: c})
 		}
+		p.Area(lk.shape)
 	}
 	// The readings, right: loudness against the target, and true peak.
 	right := row.Max.X - 12
@@ -487,6 +492,23 @@ func (l *trackList) paintRow(p *paint.Painter, f gunim.Frame, id int, lk *rowLoo
 		run := shaped("silent", 12, false)
 		run.Paint(p, geom.Pt(right-run.Advance, row.Min.Y+12), faded(pal.quiet(0.4), in))
 	}
+}
+
+// thumbShape is a track's thumbnail as its row draws it: each level as
+// a share of the loudest, eased so that quieter parts still show.
+func thumbShape(levels []float32) []float32 {
+	peak := float32(0)
+	for _, v := range levels {
+		peak = max(peak, v)
+	}
+	out := make([]float32, len(levels))
+	if peak <= 0 {
+		return out
+	}
+	for i, v := range levels {
+		out[i] = float32(math.Pow(float64(v/peak), 0.6))
+	}
+	return out
 }
 
 // paintSpin draws an arc turning round ring, for a track being read.
