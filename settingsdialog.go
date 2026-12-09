@@ -110,6 +110,9 @@ type settingsDialog struct {
 	pairs                    *widget.Dropdown
 	firsts                   []int
 	pairFold                 *widget.Fold
+	// noteFold and problemFold hold the note and the problem, closed
+	// while each is empty, so neither leaves a blank line.
+	noteFold, problemFold *widget.Fold
 	// The look's: editor edits the theme called editing, and the
 	// dialog is wideLook wide on its tab. Then the updates'.
 	look, updates *widget.Dropdown
@@ -195,7 +198,7 @@ func newSettingsDialog(d SettingsDraft) *settingsDialog {
 		Add("Bit depth", widget.Row(s.bits, s.dither)).
 		Add("Buffer", s.auto).
 		Add("", widget.Row(s.buffer)).
-		Add("", widget.Column(s.note, s.now, s.path, s.problem))
+		Add("", s.status())
 	soundPage := sound
 
 	labels := make([]string, len(studioThemes))
@@ -328,7 +331,20 @@ func (s *settingsDialog) fill(d SettingsDraft, u *gunim.UI) {
 		s.installNote.Text = "The studio takes newer releases once it is installed."
 	}
 	s.note.Text = driverNote(d.Output.Driver)
+	defer func() {
+		s.noteFold.SetOpen(s.note.Text != "", u)
+		s.problemFold.SetOpen(s.problem.Text != "", u)
+	}()
 	s.now.Text, s.path.Text, s.problem.Text = soundNow(d.Now), soundPath(d), soundProblem(d)
+}
+
+// status is the lines under the sound's controls, close together: the
+// driver's note, how it plays now, and what is wrong.
+func (s *settingsDialog) status() *widget.Flex {
+	s.noteFold, s.problemFold = widget.NewFold(s.note, false), widget.NewFold(s.problem, false)
+	col := widget.Column(s.noteFold, s.now, s.path, s.problemFold)
+	col.Gap = theme.Fixed[float32](2)
+	return col
 }
 
 // setPairs offers the pairs of the driver's outputs, the one kept
