@@ -37,7 +37,7 @@ func album() Album {
 
 // stage mounts the window's view of a, offscreen, and returns the
 // window, its root, and a way to step frames.
-func stage(t *testing.T, a Album) (*gunim.Window, *root, func(int)) {
+func stage(t testing.TB, a Album) (*gunim.Window, *root, func(int)) {
 	t.Helper()
 	d := newDeck(audio.NewMixer())
 	var r *root
@@ -498,7 +498,7 @@ func TestThePluginPickerFindsAPluginByItsName(t *testing.T) {
 
 // playing stages an album of one real track, ten seconds long, playing
 // from its start on the stage's deck; mix advances the sound by d.
-func playing(t *testing.T, follow Follow) (r *root, run func(int), mix func(time.Duration)) {
+func playing(t testing.TB, follow Follow) (r *root, run func(int), mix func(time.Duration)) {
 	t.Helper()
 	path := writeTrack(t, 0, 10*time.Second, 0, 0.3)
 	sc, err := scanTrack(context.Background(), path)
@@ -1825,5 +1825,20 @@ func TestTheChainsABSwitchPlaysTheOtherSide(t *testing.T) {
 	run(1)
 	if _, rest := edits(w); len(rest) != 1 || rest[0] != (CopyChainSide{Track: 1}) {
 		t.Errorf("Copy to A sent %v", rest)
+	}
+}
+
+// BenchmarkAFramePlaying builds one frame of the window while a track
+// plays: the playhead, the meters and the track's ring move each frame.
+func BenchmarkAFramePlaying(b *testing.B) {
+	_, run, mix := playing(b, FollowScroll)
+	for range 60 {
+		mix(time.Second / 60)
+		run(1)
+	}
+	b.ResetTimer()
+	for range b.N {
+		mix(time.Second / 60)
+		run(1)
 	}
 }
