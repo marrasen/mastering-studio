@@ -12,6 +12,7 @@ import (
 
 	"github.com/marrasen/gunim"
 	"github.com/marrasen/gunim/audio"
+	"github.com/marrasen/gunim/audio/driver"
 	"github.com/marrasen/gunim/audio/speaker"
 	"github.com/marrasen/gunim/audioui"
 	"github.com/marrasen/gunim/geom"
@@ -225,13 +226,31 @@ func TestTheSettingsSayWhereTheSystemResamples(t *testing.T) {
 	if got := soundPath(d); got != "ASIO4ALL plays it at 44.1 kHz, in 24-bit integer samples, 256 at a time." {
 		t.Errorf("through a driver: %q", got)
 	}
-	// A driver that tells no sample format, as PipeWire, says none.
-	d.Now = OutputState{Rate: 48000, Driver: "PipeWire"}
-	if got := soundPath(d); got != "PipeWire plays it at 48 kHz." {
-		t.Errorf("through PipeWire: %q", got)
+	// A driver that tells no sample format says none.
+	d.Now = OutputState{Rate: 48000, Driver: "Loopback"}
+	if got := soundPath(d); got != "Loopback plays it at 48 kHz." {
+		t.Errorf("through a driver that tells no format: %q", got)
 	}
 	if got := soundNow(OutputState{Frames: 7200, Latency: 150 * time.Millisecond, Dropouts: 3}); got != "The buffer is 7200 samples now, 150 ms. The sound broke up 3 times." {
 		t.Errorf("now: %q", got)
+	}
+}
+
+// A sound card chosen under ALSA is the studio's alone; the settings
+// say so, and say nothing of the other drivers.
+func TestTheSettingsSayAnALSACardIsTheStudiosAlone(t *testing.T) {
+	if n := driverNote(driver.ALSAPrefix + "M4"); !strings.Contains(n, "Other programs can't play through it") {
+		t.Errorf("an ALSA card: %q", n)
+	}
+	for _, name := range []string{"", "JACK", "PipeWire", "ASIO4ALL"} {
+		if n := driverNote(name); n != "" {
+			t.Errorf("%q: %q, want nothing", name, n)
+		}
+	}
+	s := newSettingsDialog(SettingsDraft{Output: Output{Driver: driver.ALSAPrefix + "M4"}, Drivers: []string{driver.ALSAPrefix + "M4"}})
+	s.fill(SettingsDraft{Output: Output{Driver: driver.ALSAPrefix + "M4"}, Drivers: []string{driver.ALSAPrefix + "M4"}}, nil)
+	if s.note.Text == "" {
+		t.Error("with an ALSA card chosen, the dialog shows no note")
 	}
 }
 
