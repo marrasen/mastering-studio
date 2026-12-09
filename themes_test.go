@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/marrasen/gunim/audioui"
+	"github.com/marrasen/gunim/paint"
 	"github.com/marrasen/gunim/theme"
 	"github.com/marrasen/gunim/widget"
 )
@@ -93,20 +94,7 @@ func over(c, bg color.NRGBA) color.NRGBA {
 
 // contrast is the contrast ratio of two opaque colours, as WCAG reckons
 // it.
-func contrast(a, b color.NRGBA) float64 {
-	lum := func(c color.NRGBA) float64 {
-		ch := func(v uint8) float64 {
-			s := float64(v) / 255
-			if s <= 0.04045 {
-				return s / 12.92
-			}
-			return math.Pow((s+0.055)/1.055, 2.4)
-		}
-		return 0.2126*ch(c.R) + 0.7152*ch(c.G) + 0.0722*ch(c.B)
-	}
-	x, y := lum(a), lum(b)
-	return (max(x, y) + 0.05) / (min(x, y) + 0.05)
-}
+func contrast(a, b color.NRGBA) float64 { return paint.ContrastRatio(a, b) }
 
 // One value colours the studio's own pieces and the audio pieces
 // alike: the theme editor changes them together.

@@ -110,20 +110,14 @@ func shapedFace(s string, size float32, bold bool) text.Run {
 }
 
 // paintFit draws s at size, its top left at at, cut short with an
-// ellipsis where it is wider than room.
+// ellipsis where it is wider than room, in shaped's faces. Fit keeps
+// the cut for the next frame.
 func paintFit(p *paint.Painter, s string, size float32, bold bool, at geom.Point, room float32, c color.NRGBA) {
-	run := shaped(s, size, bold)
-	if run.Advance <= room {
-		run.Paint(p, at, c)
-		return
+	face := text.InterRegular()
+	if bold {
+		face = text.InterSemiBold()
 	}
-	rs := []rune(s)
-	for n := len(rs) - 1; n > 0; n-- {
-		if cut := shaped(string(rs[:n])+"…", size, bold); cut.Advance <= room {
-			cut.Paint(p, at, c)
-			return
-		}
-	}
+	face.Fit(s, size, room).Paint(p, at, c)
 }
 
 // clock writes d as minutes, seconds and tenths.

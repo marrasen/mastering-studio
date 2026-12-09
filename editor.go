@@ -45,10 +45,14 @@ const (
 // pointer, and with Shift pans.
 type editor struct {
 	anim.Group
-	r     *root
-	track Track
-	edit  Edit
-	seq   int
+	// fadeLine and fadeShade hold a fade's curve and the shade over it,
+	// kept from frame to frame.
+	fadeLine  []paint.RibbonPoint
+	fadeShade []paint.AreaPoint
+	r         *root
+	track     Track
+	edit      Edit
+	seq       int
 	// v0 and v1 are the time the view runs from and to, in seconds of
 	// the file, gliding as it zooms and pans.
 	v0, v1 *anim.Float
@@ -909,19 +913,22 @@ func (e *editor) paintFades(p *paint.Painter, pal palette, box geom.Size) {
 			if e.r.state.View == ViewGram {
 				lanes, laneH = 1, 2*laneH
 			}
+			shade := faded(pal.night, 0.35)
 			for lane := range lanes {
 				lt := top + laneH*float32(lane)
-				var prev geom.Point
-				for x := x0; x <= x1; x += 2 {
+				e.fadeLine, e.fadeShade = e.fadeLine[:0], e.fadeShade[:0]
+				for x := x0; ; x += 2 {
+					x = min(x, x1)
 					g := float32(e.envelope(e.tAt(x)) / gain)
-					y := lt + laneH*(1-min(g, 1))
-					p.RRect(geom.Rc(x, lt, 2, y-lt), 0, paint.Solid(faded(pal.night, 0.35)))
-					pt := geom.Pt(x, y)
-					if x > x0 {
-						audioui.Segment(p, prev, pt, 2, pal.amber)
+					pt := geom.Pt(x, lt+laneH*(1-min(g, 1)))
+					e.fadeShade = append(e.fadeShade, paint.AreaPoint{At: pt, Base: geom.Pt(x, lt), Color: shade, BaseColor: shade})
+					e.fadeLine = append(e.fadeLine, paint.RibbonPoint{At: pt, Width: 2, Color: pal.amber})
+					if x >= x1 {
+						break
 					}
-					prev = pt
 				}
+				p.Area(e.fadeShade)
+				p.Ribbon(e.fadeLine)
 			}
 		}
 		// The handle, larger under the pointer or held.

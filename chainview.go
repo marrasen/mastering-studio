@@ -9,7 +9,6 @@ import (
 	"github.com/marrasen/gunim"
 	"github.com/marrasen/gunim/anim"
 	"github.com/marrasen/gunim/audio/plug/plugui"
-	"github.com/marrasen/gunim/audioui"
 	"github.com/marrasen/gunim/geom"
 	"github.com/marrasen/gunim/icon"
 	"github.com/marrasen/gunim/input"
@@ -29,6 +28,8 @@ import (
 // one, or deletes one.
 type chainRow struct {
 	anim.Group
+	// line holds the sound's line's points, kept from frame to frame.
+	line []paint.RibbonPoint
 	r    *root
 	menu *widget.ContextMenu
 	add  *pill
@@ -849,9 +850,11 @@ func (c *chainRow) Paint(p *paint.Painter, f gunim.Frame, box geom.Size, kids gu
 	if path := c.soundPath(); len(path) > 1 {
 		c.paintRanges(p, pal)
 		line := faded(pal.ink, 0.12)
-		for i := 1; i < len(path); i++ {
-			audioui.Segment(p, path[i-1], path[i], 1.5, line)
+		c.line = c.line[:0]
+		for _, at := range path {
+			c.line = append(c.line, paint.RibbonPoint{At: at, Width: 1.5, Color: line})
 		}
+		p.Ribbon(c.line)
 		if c.r.state.Playing {
 			for _, at := range alongPath(path, float32(math.Mod(float64(c.flow), 18)), 18) {
 				p.RRect(geom.Rc(at.X-1.5, at.Y-1.5, 3, 3), 1.5, paint.Solid(faded(pal.teal, 0.7)))
