@@ -107,11 +107,16 @@ type editor struct {
 	markGlow map[int]*anim.Float
 	cardIn   *anim.Float
 	cardID   int
-	// noteLaid is the note last laid out for its card.
+	// noteLaid is the note last laid out for its card, in the style
+	// of the frame it was laid out for.
 	noteLaid struct {
-		text string
-		para text.Paragraph
+		text  string
+		style text.Style
+		para  text.Paragraph
 	}
+	// noteStyle is how a note's text is set in this frame: its size at
+	// the window's scale.
+	noteStyle text.Style
 	// seekMark stops the seek a click on a note waits to make, as a
 	// second click writes the note anew instead.
 	seekMark func()
@@ -693,8 +698,9 @@ func (e *editor) heard() (float64, bool) {
 }
 
 // Layout implements [gunim.Node].
-func (e *editor) Layout(c gunim.Constraints, _ gunim.Frame, kids gunim.Children) geom.Size {
+func (e *editor) Layout(c gunim.Constraints, f gunim.Frame, kids gunim.Children) geom.Size {
 	e.size = c.Max
+	e.noteStyle = f.TextStyle(12)
 	// The field for a note, over where it goes.
 	w := float32(260)
 	x := max(4, min(e.xOf(e.writeAt.Seconds())-w/2, c.Max.W-w-4))

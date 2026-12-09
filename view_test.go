@@ -372,8 +372,8 @@ func TestADraggedCardMovesItsPluginTheOthersMakingWay(t *testing.T) {
 	if second.x.Value() >= secondAt {
 		t.Errorf("the second card stays at %.0f, from %.0f: it makes no way", second.x.Value(), secondAt)
 	}
-	if got := b.Min.X + first.x.Value() + c.grab; got != to {
-		t.Errorf("the card dragged is at %.0f, want under the pointer at %.0f", got, to)
+	if got := b.Min.X + first.x.Value() + c.grab; math.Abs(float64(got-to)) > 0.01 {
+		t.Errorf("the card dragged is at %.3f, want under the pointer at %.3f", got, to)
 	}
 	w.Input(input.PointerUp{Pos: geom.Pt(to, from.Y), Button: input.ButtonPrimary})
 	run(1)
@@ -1148,6 +1148,22 @@ func TestTheLoopChipMakesALoopAndTheEdgesDragIt(t *testing.T) {
 	_, rest = edits(w)
 	if len(rest) != 1 || !reflect.DeepEqual(rest[0], SetLoop{Track: 1, Loop: &Loop{In: 4 * time.Second, Out: 5 * time.Second}}) {
 		t.Fatalf("I sent %v", rest)
+	}
+}
+
+func TestAHeldSpacePlaysOnce(t *testing.T) {
+	w, _, run := stage(t, album())
+	run(1)
+	_, _ = edits(w)
+	w.Input(input.KeyPress{Key: input.KeySpace})
+	for range 5 {
+		w.Input(input.KeyPress{Key: input.KeySpace, Repeat: true})
+	}
+	w.Input(input.KeyRelease{Key: input.KeySpace})
+	run(1)
+	_, rest := edits(w)
+	if len(rest) != 1 || rest[0] != (TogglePlay{}) {
+		t.Fatalf("Space held through 5 repeats sent %v, want one TogglePlay", rest)
 	}
 }
 

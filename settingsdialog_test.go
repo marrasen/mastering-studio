@@ -212,13 +212,23 @@ func TestTheSettingsSayWhereTheSystemResamples(t *testing.T) {
 	if got := soundPath(d); !strings.Contains(got, "resamples it to 48 kHz") || !strings.Contains(got, "44.1 kHz") {
 		t.Errorf("resampled: %q", got)
 	}
-	d.Drivers = []string{"ASIO4ALL"}
-	if got := soundPath(d); !strings.Contains(got, "ASIO driver") {
-		t.Errorf("with a driver at hand: %q", got)
+	d.Drivers, d.Panels = []string{"ASIO4ALL"}, []string{"ASIO4ALL"}
+	if got := soundPath(d); !strings.Contains(got, "or choose an ASIO driver.") {
+		t.Errorf("with an ASIO driver at hand: %q", got)
+	}
+	// On Linux a sound card plays past the sound server.
+	d.Drivers, d.Panels = []string{"JACK", "PipeWire", "ALSA: M4"}, nil
+	if got := soundPath(d); !strings.Contains(got, "or choose the sound card under ALSA, which plays to it directly.") {
+		t.Errorf("with a sound card at hand: %q", got)
 	}
 	d.Now = OutputState{Rate: 44100, Driver: "ASIO4ALL", DriverBits: 24, DriverBuffer: 256}
 	if got := soundPath(d); got != "ASIO4ALL plays it at 44.1 kHz, in 24-bit integer samples, 256 at a time." {
 		t.Errorf("through a driver: %q", got)
+	}
+	// A driver that tells no sample format, as PipeWire, says none.
+	d.Now = OutputState{Rate: 48000, Driver: "PipeWire"}
+	if got := soundPath(d); got != "PipeWire plays it at 48 kHz." {
+		t.Errorf("through PipeWire: %q", got)
 	}
 	if got := soundNow(OutputState{Frames: 7200, Latency: 150 * time.Millisecond, Dropouts: 3}); got != "The buffer is 7200 samples now, 150 ms. The sound broke up 3 times." {
 		t.Errorf("now: %q", got)
@@ -226,14 +236,21 @@ func TestTheSettingsSayWhereTheSystemResamples(t *testing.T) {
 }
 
 func TestADriverThatFailedSaysWhatPlaysInItsPlace(t *testing.T) {
-	d := SettingsDraft{Output: Output{Driver: "Realtek ASIO"}, Drivers: []string{"Realtek ASIO"},
-		Now: OutputState{Rate: 48000, Problem: "asio: starting Realtek ASIO: the driver refused to start"}}
+	d := SettingsDraft{Output: Output{Driver: "Realtek ASIO"}, Drivers: []string{"JACK", "Realtek ASIO"},
+		Panels: []string{"Realtek ASIO"},
+		Now:    OutputState{Rate: 48000, Problem: "asio: starting Realtek ASIO: the driver refused to start"}}
 	if got := soundProblem(d); !strings.HasSuffix(got, systemSound()+" plays in its place.") {
 		t.Errorf("the problem says %q", got)
 	}
-	// Its settings open all the same, as a change there may let it start.
+	// Its control panel opens all the same, as a change there may let it
+	// start.
 	if s := newSettingsDialog(d); s.panel.Disabled {
-		t.Error("the settings of a driver that failed are out of reach")
+		t.Error("the control panel of a driver that failed is out of reach")
+	}
+	// JACK has none, and the button says so.
+	d.Output.Driver = "JACK"
+	if s := newSettingsDialog(d); !s.panel.Disabled || s.panel.Why != "JACK has no control panel of its own" {
+		t.Errorf("with JACK chosen, the control panel's button is disabled %v, why %q", s.panel.Disabled, s.panel.Why)
 	}
 	d.Output.Driver = ""
 	if got := soundProblem(d); strings.Contains(got, "in its place") {
@@ -272,11 +289,26 @@ func TestALookForUpdatesSaysHowItWent(t *testing.T) {
 }
 
 func TestAFailedDriverAsksUntilAnswered(t *testing.T) {
-	to := fallbackToast("Realtek ASIO", "starting Realtek ASIO: the driver refused to start")
+	to := fallbackToast("Realtek ASIO", "starting Realtek ASIO: the driver refused to start", true)
 	if to.Title != "Realtek ASIO didn't start" || !strings.Contains(to.Body, systemSound()+" plays in its place") ||
 		len(to.Buttons) != 2 || to.Buttons[0].OnClick(false, nil) != (UseSystemSound{}) ||
 		to.Buttons[1].OnClick(false, nil) != (OpenControlPanel{}) {
 		t.Fatalf("the toast says %q, %q, with %d buttons", to.Title, to.Body, len(to.Buttons))
+	}
+	// A driver with no control panel, as JACK, offers the system's sound
+	// alone.
+	if to := fallbackToast("JACK", "no server answers", false); len(to.Buttons) != 1 || to.Buttons[0].OnClick(false, nil) != (UseSystemSound{}) {
+		t.Fatalf("JACK's toast has %d buttons", len(to.Buttons))
+	}
+	for in, want := range map[string]string{
+		"asio: starting Realtek ASIO: the driver refused to start": "starting Realtek ASIO: the driver refused to start",
+		"jack: no server answers":                                  "no server answers",
+		"Realtek ASIO: refused":                                    "Realtek ASIO: refused",
+		"refused":                                                  "refused",
+	} {
+		if got := problemWhy(in); got != want {
+			t.Errorf("problemWhy(%q) = %q, want %q", in, got, want)
+		}
 	}
 	a := album()
 	a.Fallback, a.FallbackWhy, a.Fallbacks = "Realtek ASIO", "the driver refused to start", 1

@@ -13,8 +13,9 @@ import (
 // what rate, in what samples, and how far ahead of the speakers. It is
 // kept for the computer, across albums.
 type Output struct {
-	// Driver is the ASIO driver played through, by name, or empty for
-	// the system's own sound.
+	// Driver is the driver played through, by name, as driver.Drivers
+	// lists it: an ASIO driver, JACK, PipeWire or a sound card. Empty
+	// plays through the system's own sound.
 	Driver string `json:",omitempty"`
 	// Rate is the rate played at, in hertz; zero is 48 kHz. A track at
 	// the same rate plays sample for sample, and one at another is
@@ -25,8 +26,8 @@ type Output struct {
 	// Dither says; zero leaves 32-bit float.
 	Bits   int `json:",omitempty"`
 	Dither bool
-	// Fixed holds the buffer at Buffer samples, and asks an ASIO driver
-	// for buffers of that size, or the nearest it allows. Otherwise it
+	// Fixed holds the buffer at Buffer samples, and asks a driver for
+	// buffers of that size, or the nearest it allows. Otherwise it
 	// starts at autoLatency and grows each time the sound breaks up, and
 	// the driver takes the size its control panel sets.
 	Fixed  bool `json:",omitempty"`
@@ -105,14 +106,14 @@ func outputPairs(names []string, kept int) (firsts []int, labels []string) {
 // SetOutput sets how the studio plays.
 type SetOutput struct{ Output Output }
 
-// OpenControlPanel opens the ASIO driver's own settings.
+// OpenControlPanel opens the ASIO driver's own control panel.
 type OpenControlPanel struct{}
 
 // OutputState is how the studio plays now, as the speakers report it.
 type OutputState struct {
 	// Silent says no sound plays at all, for Problem.
 	Silent bool
-	// Driver is the ASIO driver playing, or empty for the system's own
+	// Driver is the driver playing, or empty for the system's own
 	// sound.
 	Driver string
 	// Rate is the rate played at, and DeviceRate the rate the system
@@ -126,9 +127,9 @@ type OutputState struct {
 	Dropouts int64
 	// Problem says why the output asked for plays otherwise.
 	Problem string
-	// DriverBits is how many bits a sample the ASIO driver takes, and
-	// DriverFloat says they are floating point; DriverBuffer is its
-	// buffer, in samples.
+	// DriverBits is how many bits a sample the driver takes, or 0 where
+	// it doesn't say, and DriverFloat says they are floating point;
+	// DriverBuffer is its buffer, in samples.
 	DriverBits   int
 	DriverFloat  bool
 	DriverBuffer int
@@ -152,8 +153,8 @@ func (d *deck) outputState() OutputState {
 	if st.Problem != nil {
 		s.Problem = st.Problem.Error()
 	}
-	if st.ASIO != nil {
-		s.DriverBits, s.DriverFloat, s.DriverBuffer = st.ASIO.Bits, st.ASIO.Float, st.ASIO.Buffer
+	if st.Info != nil {
+		s.DriverBits, s.DriverFloat, s.DriverBuffer = st.Info.Bits, st.Info.Float, st.Info.Buffer
 	}
 	return s
 }
@@ -189,7 +190,7 @@ func (d *deck) outputChanged() <-chan struct{} {
 	return d.spk.Changed()
 }
 
-// controlPanel opens the ASIO driver's own settings.
+// controlPanel opens the ASIO driver's own control panel.
 func (d *deck) controlPanel() error {
 	d.mu.Lock()
 	spk := d.spk

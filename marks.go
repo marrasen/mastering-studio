@@ -157,11 +157,11 @@ const (
 // noteText is mark m's note laid out in lines as wide as its card
 // lets it be, all of it, kept while it is shown.
 func (e *editor) noteText(m Mark) text.Paragraph {
-	if e.noteLaid.text == m.Text {
+	if e.noteLaid.text == m.Text && e.noteLaid.style == e.noteStyle {
 		return e.noteLaid.para
 	}
-	e.noteLaid.text = m.Text
-	e.noteLaid.para = text.GoSans(false, false).Layout(m.Text, text.Style{Size: 12}, cardMaxW-cardPadW)
+	e.noteLaid.text, e.noteLaid.style = m.Text, e.noteStyle
+	e.noteLaid.para = text.InterRegular().Layout(m.Text, e.noteStyle, cardMaxW-cardPadW)
 	return e.noteLaid.para
 }
 

@@ -178,7 +178,7 @@ func (r *root) show(s Album, u *gunim.UI) {
 	// A driver chosen that failed to start: asked until answered.
 	switch {
 	case s.Fallbacks != was.Fallbacks && s.Fallback != "":
-		r.toasts.Show(fallbackToast(s.Fallback, s.FallbackWhy), u)
+		r.toasts.Show(fallbackToast(s.Fallback, s.FallbackWhy, s.FallbackPanel), u)
 	case s.Fallback == "" && was.Fallback != "":
 		r.toasts.Close("driver", u)
 	}
@@ -305,7 +305,10 @@ func (r *root) Handle(e input.Event, u *gunim.UI) bool {
 	}
 	switch {
 	case k.Key == input.KeySpace:
-		r.trans.toggle(u)
+		// A held Space plays or pauses once: its repeats do nothing.
+		if !k.Repeat {
+			r.trans.toggle(u)
+		}
 	case k.Key >= input.Key1 && k.Key <= input.Key9:
 		// A track by its number: the same moment of it, to compare.
 		if i := int(k.Key - input.Key1); i < len(r.state.Tracks) {
@@ -647,15 +650,20 @@ func (h *header) openMenu(u *gunim.UI) {
 	m.Open(geom.Pt(16, headerH-6), u)
 }
 
-// fallbackToast asks about the ASIO driver that failed to start, for
-// why, while the system's sound plays in its place: to play through the
-// system's sound, or to open the driver's settings and try it again.
-func fallbackToast(driver, why string) widget.Toast {
+// fallbackToast asks about the driver that failed to start, for why,
+// while the system's sound plays in its place: to play through the
+// system's sound, or, where panel says the driver has a control panel
+// of its own, as an ASIO driver does, to open it and try again.
+func fallbackToast(driver, why string, panel bool) widget.Toast {
+	buttons := []widget.ToastButton{
+		{Label: useSystemSound(), OnClick: func(bool, *gunim.UI) gunim.Intent { return UseSystemSound{} }},
+	}
+	if panel {
+		buttons = append(buttons, widget.ToastButton{Label: "Control Panel…",
+			OnClick: func(bool, *gunim.UI) gunim.Intent { return OpenControlPanel{} }})
+	}
 	return widget.Toast{Title: driver + " didn't start", Body: why + ". " + systemSound() + " plays in its place.",
-		Kind: widget.ToastError, Key: "driver", Buttons: []widget.ToastButton{
-			{Label: useSystemSound(), OnClick: func(bool, *gunim.UI) gunim.Intent { return UseSystemSound{} }},
-			{Label: "Driver Settings…", OnClick: func(bool, *gunim.UI) gunim.Intent { return OpenControlPanel{} }},
-		}}
+		Kind: widget.ToastError, Key: "driver", Buttons: buttons}
 }
 
 // useSystemSound labels the button that plays through the system's own
