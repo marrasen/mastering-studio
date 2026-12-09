@@ -85,6 +85,48 @@ func TestThemeContrast(t *testing.T) {
 	}
 }
 
+// The scroll bar's thumb under the pointer and the split's lit line
+// and grip stand out 3:1 from what is behind them, in every theme.
+func TestTheLitBarsAndSplitsStandOut(t *testing.T) {
+	for _, st := range studioThemes {
+		l := theme.NewLive(st.Theme)
+		pal := colours(l)
+		for _, bg := range []color.NRGBA{pal.night, pal.panel, pal.raised} {
+			track := over(widget.ScrollbarTrack.Get(l), bg)
+			if r := contrast(over(widget.ScrollbarHover.Get(l), track), track); r < 3 {
+				t.Errorf("%s: the scroll bar's thumb under the pointer is %.2f to 1 on %v, want 3", st.Name, r, bg)
+			}
+			for what, tok := range map[string]theme.Token[color.NRGBA]{"lit split": widget.SplitHot, "split grip": widget.SplitHandle} {
+				if r := contrast(over(tok.Get(l), bg), bg); r < 3 {
+					t.Errorf("%s: the %s is %.2f to 1 on %v, want 3", st.Name, what, r, bg)
+				}
+			}
+		}
+	}
+}
+
+// The high-contrast theme sets the menu bar's, the title bar's, the
+// window buttons' and the slider rows' inks itself; each reads 4.5:1.
+func TestHighContrastBarsRead(t *testing.T) {
+	l := theme.NewLive(contrastTheme())
+	pal := colours(l)
+	bar := widget.MenubarFill.Get(l)
+	for what, ink := range map[string]color.NRGBA{
+		"a menu's title":         widget.MenubarInk.Get(l),
+		"the window's title":     widget.TitleBarTitleInk.Get(l),
+		"a window button's mark": widget.WindowButtonInk.Get(l),
+	} {
+		if r := contrast(over(ink, bar), bar); r < 4.5 {
+			t.Errorf("%s is %.2f to 1 on the bar, want 4.5", what, r)
+		}
+	}
+	for _, bg := range []color.NRGBA{pal.night, pal.panel, pal.raised} {
+		if r := contrast(over(widget.SliderRowLabelInk.Get(l), bg), bg); r < 4.5 {
+			t.Errorf("a slider row's label is %.2f to 1 on %v, want 4.5", r, bg)
+		}
+	}
+}
+
 // over is c laid over the opaque bg.
 func over(c, bg color.NRGBA) color.NRGBA {
 	a := float64(c.A) / 255

@@ -102,14 +102,14 @@ type settingsDialog struct {
 	// chosen.
 	driver, rate, bits, buffer *widget.Dropdown
 	// pages shows the tab chosen, tab.
-	pages              *widget.Pages
-	tab                int
-	dither, auto       *widget.Checkbox
-	panel              *widget.Button
-	now, path, problem *widget.Label
-	pairs              *widget.Dropdown
-	firsts             []int
-	pairFold           *widget.Fold
+	pages                    *widget.Pages
+	tab                      int
+	dither, auto             *widget.Checkbox
+	panel                    *widget.Button
+	note, now, path, problem *widget.Label
+	pairs                    *widget.Dropdown
+	firsts                   []int
+	pairFold                 *widget.Fold
 	// The look's: editor edits the theme called editing, and the
 	// dialog is wideLook wide on its tab. Then the updates'.
 	look, updates *widget.Dropdown
@@ -172,9 +172,10 @@ func newSettingsDialog(d SettingsDraft) *settingsDialog {
 	s.buffer.OnChange = func(_ int, _ *gunim.UI) gunim.Intent { return set() }
 	s.buffer.SetSelected(nearestBuffer(d.Output.Buffer), nil)
 
-	s.now, s.path, s.problem = widget.NewLabel(""), widget.NewLabel(""), widget.NewLabel("")
-	// How it plays now, under the controls, quieter than they are.
-	for _, l := range []*widget.Label{s.now, s.path, s.problem} {
+	s.note, s.now, s.path, s.problem = widget.NewLabel(""), widget.NewLabel(""), widget.NewLabel(""), widget.NewLabel("")
+	// What the driver means for other programs, and how it plays now,
+	// under the controls, quieter than they are.
+	for _, l := range []*widget.Label{s.note, s.now, s.path, s.problem} {
 		l.Size, l.Color = widget.CaptionSize, widget.CaptionInk
 	}
 	s.problem.Color = widget.DialogProblem
@@ -194,7 +195,7 @@ func newSettingsDialog(d SettingsDraft) *settingsDialog {
 		Add("Bit depth", widget.Row(s.bits, s.dither)).
 		Add("Buffer", s.auto).
 		Add("", widget.Row(s.buffer)).
-		Add("", widget.Column(s.now, s.path, s.problem))
+		Add("", widget.Column(s.note, s.now, s.path, s.problem))
 	soundPage := sound
 
 	labels := make([]string, len(studioThemes))
@@ -326,6 +327,7 @@ func (s *settingsDialog) fill(d SettingsDraft, u *gunim.UI) {
 	if !d.Installed {
 		s.installNote.Text = "The studio takes newer releases once it is installed."
 	}
+	s.note.Text = driverNote(d.Output.Driver)
 	s.now.Text, s.path.Text, s.problem.Text = soundNow(d.Now), soundPath(d), soundProblem(d)
 }
 
@@ -445,6 +447,15 @@ func soundNow(n OutputState) string {
 		s += fmt.Sprintf(" The sound broke up %d times.", n.Dropouts)
 	}
 	return s
+}
+
+// driverNote says what choosing the driver of the name means for the
+// computer's other programs, where it means something.
+func driverNote(name string) string {
+	if strings.HasPrefix(name, driver.ALSAPrefix) {
+		return "The studio has this card to itself, for the shortest delay. Other programs can't play through it while it is chosen."
+	}
+	return ""
 }
 
 // soundPath says what the sound passes through on its way out, and
