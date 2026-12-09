@@ -45,28 +45,28 @@ var (
 	darkColours = palette{
 		ink: rgb(0xec, 0xee, 0xf4), night: rgb(0x0c, 0x0e, 0x13), panel: rgb(0x15, 0x18, 0x20), raised: rgb(0x1d, 0x21, 0x2b),
 		teal: rgb(0x4f, 0xd6, 0xc0), sky: rgb(0x5c, 0xb8, 0xff), amber: rgb(0xff, 0xc8, 0x57), coral: rgb(0xff, 0x6b, 0x5f),
-		lift: 0.25,
+		lift: 0.25, heading: 0.85,
 	}
 	// lightColours are soft greys under near-black ink, with every
 	// colour darkened to read on them at 4.5 to 1 or more.
 	lightColours = palette{
 		ink: rgb(0x1b, 0x1f, 0x27), night: rgb(0xdd, 0xe1, 0xe7), panel: rgb(0xec, 0xee, 0xf2), raised: rgb(0xf7, 0xf8, 0xfa),
 		teal: rgb(0x08, 0x66, 0x5a), sky: rgb(0x1a, 0x5a, 0xa0), amber: rgb(0x84, 0x52, 0x00), coral: rgb(0xa3, 0x2b, 0x25),
-		lift: 0.5,
+		lift: 0.5, heading: 1,
 	}
 	// contrastColours are white and full colours on black, every text
 	// at 7 to 1 or more.
 	contrastColours = palette{
 		ink: rgb(0xff, 0xff, 0xff), night: rgb(0x00, 0x00, 0x00), panel: rgb(0x10, 0x10, 0x10), raised: rgb(0x1c, 0x1c, 0x1c),
 		teal: rgb(0x00, 0xff, 0xd5), sky: rgb(0x66, 0xcc, 0xff), amber: rgb(0xff, 0xd2, 0x00), coral: rgb(0xff, 0x8a, 0x80),
-		edge: rgb(0xa0, 0xa0, 0xa0), lift: 0.6,
+		edge: rgb(0xa0, 0xa0, 0xa0), lift: 0.6, heading: 0.85,
 	}
 	// dimColours are warm browns under a dimmer, warmer ink, with less
 	// blue in every colour, for late sessions.
 	dimColours = palette{
 		ink: rgb(0xd9, 0xcf, 0xc0), night: rgb(0x14, 0x11, 0x0e), panel: rgb(0x1b, 0x17, 0x14), raised: rgb(0x24, 0x1f, 0x1a),
 		teal: rgb(0x8f, 0xc7, 0x9a), sky: rgb(0x9a, 0xa7, 0xc7), amber: rgb(0xe0, 0xa8, 0x4e), coral: rgb(0xe0, 0x7a, 0x5f),
-		lift: 0.4,
+		lift: 0.4, heading: 0.85,
 	}
 )
 
@@ -96,6 +96,7 @@ func darkTheme() theme.Theme {
 		theme.Set(widget.Accent, darkColours.teal),
 		theme.Set(widget.ButtonPrimaryFill, rgb(0x18, 0x7a, 0x6d)),
 		theme.Set(widget.ButtonPrimaryHover, rgb(0x1c, 0x84, 0x75)),
+		theme.Set(widget.SegmentedSelectedInk, darkColours.night),
 		theme.Set(widget.ScrollbarHover, faded(darkColours.ink, 0.6)),
 		theme.Set(widget.SplitHot, darkColours.teal),
 		theme.Set(widget.SplitHandle, darkColours.teal))...).With(studioSizes()...)
@@ -112,6 +113,9 @@ func lightTheme() theme.Theme {
 		theme.Set(widget.Accent, c.teal),
 		theme.Set(widget.ButtonPrimaryFill, c.teal),
 		theme.Set(widget.ButtonPrimaryHover, rgb(0x0b, 0x7a, 0x6b)),
+		// A lit pill shows by its edge, in full teal: at gunim's 0x8c it
+		// is under 3:1 on these greys.
+		theme.Set(widget.ButtonActiveEdge, c.teal),
 		theme.Set(widget.DialogFill, c.raised),
 		theme.Set(widget.Placeholder, rgb(0x5b, 0x63, 0x72)),
 		theme.Set(widget.Selection, faded(c.teal, 0.25)),
@@ -218,6 +222,7 @@ func dimTheme() theme.Theme {
 		theme.Set(widget.ButtonPrimaryFill, c.teal),
 		theme.Set(widget.ButtonPrimaryHover, rgb(0xa3, 0xd4, 0xad)),
 		theme.Set(widget.ButtonPrimaryInk, c.night),
+		theme.Set(widget.SegmentedSelectedInk, c.night),
 		theme.Set(widget.ButtonDangerFill, rgb(0xa8, 0x4a, 0x36)),
 		theme.Set(widget.ButtonDangerHover, rgb(0xb8, 0x58, 0x42)),
 		theme.Set(widget.DialogFill, rgb(0x22, 0x1d, 0x18)),

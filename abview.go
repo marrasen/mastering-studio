@@ -71,9 +71,9 @@ func (b *abBar) card(s Side) geom.Rect {
 func (b *abBar) Children() []gunim.Node { return []gunim.Node{b.background} }
 
 // Layout implements [gunim.Node].
-func (b *abBar) Layout(c gunim.Constraints, _ gunim.Frame, kids gunim.Children) geom.Size {
+func (b *abBar) Layout(c gunim.Constraints, f gunim.Frame, kids gunim.Children) geom.Size {
 	b.size = c.Max
-	w := pillWidth(b.background.words)
+	w := pillWidth(f.Theme, b.background.words)
 	kids.At(0).Layout(gunim.Tight(geom.Sz(w, 24)))
 	kids.At(0).Place(geom.Pt(c.Max.W-10-w, 68))
 	return c.Max
@@ -123,7 +123,7 @@ func (b *abBar) Paint(p *paint.Painter, f gunim.Frame, box geom.Size, kids gunim
 	for i := range 2 {
 		b.paintCard(p, f, Side(i), s)
 	}
-	shaped("LISTEN A / B", 10, true).Paint(p, geom.Pt(12, 73), faded(pal.teal, 0.85))
+	shaped("LISTEN A / B", 10, true).Paint(p, geom.Pt(12, 73), pal.head())
 	for k := range kids.All {
 		k.Paint(p)
 	}
@@ -204,8 +204,8 @@ func newRefHead(r *root) *refHead {
 func (h *refHead) Children() []gunim.Node { return []gunim.Node{h.add} }
 
 // Layout implements [gunim.Node].
-func (h *refHead) Layout(c gunim.Constraints, _ gunim.Frame, kids gunim.Children) geom.Size {
-	w := pillWidth(h.add.words)
+func (h *refHead) Layout(c gunim.Constraints, f gunim.Frame, kids gunim.Children) geom.Size {
+	w := pillWidth(f.Theme, h.add.words)
 	kids.At(0).Layout(gunim.Tight(geom.Sz(w, 26)))
 	kids.At(0).Place(geom.Pt(c.Max.W-10-w, (c.Max.H-26)/2))
 	return c.Max

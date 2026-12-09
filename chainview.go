@@ -13,6 +13,7 @@ import (
 	"github.com/marrasen/gunim/icon"
 	"github.com/marrasen/gunim/input"
 	"github.com/marrasen/gunim/paint"
+	"github.com/marrasen/gunim/theme"
 	"github.com/marrasen/gunim/widget"
 )
 
@@ -28,6 +29,8 @@ import (
 // one, or deletes one.
 type chainRow struct {
 	anim.Group
+	// th is the theme of the last layout, for the pills' widths.
+	th *theme.Live
 	// line holds the sound's line's points, kept from frame to frame.
 	line []paint.RibbonPoint
 	r    *root
@@ -335,7 +338,7 @@ func (c *chainRow) chipRect(k *chainCard) geom.Rect {
 // beside the chain's menu, and the last before the add button, which
 // in one row are the same row.
 func (c *chainRow) rowRoom(w float32, rows int) (first, last float32) {
-	add, more := pillWidth("+ Plugin"), menuPillWidth(c.more.words)+8+abSwitchW
+	add, more := pillWidth(c.th, "+ Plugin"), menuPillWidth(c.th, c.more.words)+8+abSwitchW
 	if rows == 1 {
 		r := w - chainLabelW - add - more - 16
 		return r, r
@@ -388,8 +391,8 @@ func (c *chainRow) splitRows(order []int) [][]int {
 // or two where the row has no room for them, sliding to their places;
 // the add button after them, and the chain's menu at the end of the
 // first row.
-func (c *chainRow) Layout(cs gunim.Constraints, _ gunim.Frame, kids gunim.Children) geom.Size {
-	c.size = cs.Max
+func (c *chainRow) Layout(cs gunim.Constraints, f gunim.Frame, kids gunim.Children) geom.Size {
+	c.size, c.th = cs.Max, f.Theme
 	move := anim.Spring{Response: 0.3, Damping: 0.85}
 	x, mid := float32(chainLabelW), rowMid(0)
 	rows := c.splitRows(c.placing())
@@ -424,11 +427,11 @@ func (c *chainRow) Layout(cs gunim.Constraints, _ gunim.Frame, kids gunim.Childr
 			x += w + cardGap
 		}
 	}
-	aw := pillWidth("+ Plugin")
+	aw := pillWidth(c.th, "+ Plugin")
 	kids.At(0).Layout(gunim.Tight(geom.Sz(aw, 32)))
 	kids.At(0).Place(geom.Pt(x, mid-16))
 	c.addX, c.addY = x, mid
-	cw := menuPillWidth(c.more.words)
+	cw := menuPillWidth(c.th, c.more.words)
 	kids.At(1).Layout(gunim.Tight(geom.Sz(cw, 32)))
 	kids.At(1).Place(geom.Pt(c.size.W-cw, rowMid(0)-16))
 	// The field over the card named.
@@ -758,7 +761,7 @@ func (c *chainRow) openCopy(u *gunim.UI) {
 
 // moreAt is where the chain's menus open: under its button.
 func (c *chainRow) moreAt() geom.Point {
-	return geom.Pt(c.size.W-menuPillWidth(c.more.words), c.size.H/2+16)
+	return geom.Pt(c.size.W-menuPillWidth(c.th, c.more.words), c.size.H/2+16)
 }
 
 // openMore opens the chain's menu: copy it to other tracks, or to its
@@ -838,7 +841,7 @@ func (c *chainRow) openPresets(u *gunim.UI, del bool) {
 func (c *chainRow) Paint(p *paint.Painter, f gunim.Frame, box geom.Size, kids gunim.Children) {
 	pal := colours(f.Theme)
 	mid := rowMid(0)
-	shaped("CHAIN", 9, true).Paint(p, geom.Pt(4, mid-12), faded(pal.teal, 0.85))
+	shaped("CHAIN", 9, true).Paint(p, geom.Pt(4, mid-12), pal.head())
 	what := "no plugins"
 	if n := len(c.order); n > 0 {
 		what = fmt.Sprintf("%d plugin%s", n, map[bool]string{true: "", false: "s"}[n == 1])

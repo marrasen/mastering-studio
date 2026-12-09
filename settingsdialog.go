@@ -101,8 +101,11 @@ type settingsDialog struct {
 	// the first of each in firsts, and shows under it where a driver is
 	// chosen.
 	driver, rate, bits, buffer *widget.Dropdown
-	// pages shows the tab chosen, tab.
+	// tabs chooses the page; pages shows the chosen one, tab, of
+	// pageList.
+	tabs                     *widget.Tabs
 	pages                    *widget.Pages
+	pageList                 []gunim.Node
 	tab                      int
 	dither, auto             *widget.Checkbox
 	panel                    *widget.Button
@@ -244,9 +247,13 @@ func newSettingsDialog(d SettingsDraft) *settingsDialog {
 	// The titles over the pages, which the dialog fits as each comes in,
 	// its height gliding with them.
 	pages := []gunim.Node{soundPage, lookPage, updatesPage}
+	s.pageList = pages
 	s.pages = widget.NewPages(soundPage)
 	s.pages.GlideHeight = true
-	tabs := widget.NewTabs([]string{"Sound", "Look", "Updates"})
+	// A bar of titles alone: the pages are s.pages's, shown from
+	// OnChange.
+	tabs := widget.NewTabBar("Sound", "Look", "Updates")
+	s.tabs = tabs
 	// The theme editor wants room for its controls and its preview side
 	// by side.
 	tabs.OnChange = func(i int, u *gunim.UI) gunim.Intent {

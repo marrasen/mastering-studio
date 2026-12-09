@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image/color"
 	"time"
 
 	"github.com/marrasen/gunim"
@@ -10,6 +11,7 @@ import (
 	"github.com/marrasen/gunim/icon"
 	"github.com/marrasen/gunim/input"
 	"github.com/marrasen/gunim/paint"
+	"github.com/marrasen/gunim/theme"
 	"github.com/marrasen/gunim/widget"
 )
 
@@ -21,7 +23,9 @@ import (
 // as it closes.
 type viewSwitch struct {
 	anim.Group
-	r *root
+	// th is the theme of the last layout, for the parts' widths.
+	th *theme.Live
+	r  *root
 	// at is where the lit part is, by part, gliding; plugIn how far the
 	// plugin's part is in; hot the part under the pointer, or -1, and
 	// onClose whether the pointer is on its cross.
@@ -86,9 +90,9 @@ func (s *viewSwitch) Step(dt time.Duration) bool {
 			s.wasName = s.plugName
 			s.swap.Jump(0)
 			s.swap.Animate(1, sp)
-			s.plugW.Animate(pillWidth(name)+switchClose, sp)
+			s.plugW.Animate(pillWidth(s.th, name)+switchClose, sp)
 		} else {
-			s.plugW.Jump(pillWidth(name) + switchClose)
+			s.plugW.Jump(pillWidth(s.th, name) + switchClose)
 		}
 		s.plugName = name
 	}
@@ -106,14 +110,15 @@ func (s *viewSwitch) partW(i int) float32 {
 	if i == partPlugin {
 		return s.plugW.Value() * min(max(s.plugIn.Value(), 0), 1)
 	}
-	return pillWidth(partNames[i])
+	return pillWidth(s.th, partNames[i])
 }
 
 // width is how wide the switch is now.
 func (s *viewSwitch) width() float32 { return s.partW(0) + s.partW(1) + s.partW(2) }
 
 // Layout implements [gunim.Node].
-func (s *viewSwitch) Layout(c gunim.Constraints, _ gunim.Frame, _ gunim.Children) geom.Size {
+func (s *viewSwitch) Layout(c gunim.Constraints, f gunim.Frame, _ gunim.Children) geom.Size {
+	s.th = f.Theme
 	s.size = c.Constrain(geom.Sz(s.width(), switchH))
 	x := float32(0)
 	for i := range s.parts {
@@ -135,6 +140,19 @@ func (s *viewSwitch) litAt() geom.Rect {
 }
 
 // Paint implements [gunim.Node]: a pill of the parts, the one shown lit.
+// switchLit is the view switch's lit pill and the word on it: the
+// night's colour or the card's, whichever reads the better on the teal,
+// as a light theme's teal is dark.
+func (pal palette) switchLit() (pill, word color.NRGBA) {
+	pill = faded(pal.teal, 0.9)
+	solid := over(pill, over(faded(pal.ink, 0.06), pal.panel))
+	word = pal.night
+	if paint.ContrastRatio(pal.raised, solid) > paint.ContrastRatio(pal.night, solid) {
+		word = pal.raised
+	}
+	return pill, word
+}
+
 func (s *viewSwitch) Paint(p *paint.Painter, f gunim.Frame, box geom.Size, _ gunim.Children) {
 	pal := colours(f.Theme)
 	whole := geom.Rect{Max: box.Point()}
@@ -143,7 +161,8 @@ func (s *viewSwitch) Paint(p *paint.Painter, f gunim.Frame, box geom.Size, _ gun
 	if s.hot >= 0 && s.hot != s.shown() {
 		p.RRect(s.parts[s.hot].Inset(geom.Uniform(2)), switchH/2-2, paint.Solid(faded(pal.ink, 0.07)))
 	}
-	p.RRect(s.litAt().Inset(geom.Uniform(2)), switchH/2-2, paint.Solid(faded(pal.teal, 0.9)))
+	pill, word := pal.switchLit()
+	p.RRect(s.litAt().Inset(geom.Uniform(2)), switchH/2-2, paint.Solid(pill))
 	lit := s.at.Value()
 	for i := range s.parts {
 		r := s.parts[i]
@@ -151,7 +170,7 @@ func (s *viewSwitch) Paint(p *paint.Painter, f gunim.Frame, box geom.Size, _ gun
 			continue
 		}
 		on := 1 - min(abs32(lit-float32(i)), 1)
-		ink := mix(pal.quiet(0.8), pal.night, on)
+		ink := mix(pal.quiet(0.8), word, on)
 		if i < partPlugin {
 			run := shaped(partNames[i], 12, true)
 			run.Paint(p, geom.Pt(r.Min.X+(r.Size().W-run.Advance)/2, (box.H-15)/2), ink)

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"sync"
 	"time"
 
 	"github.com/marrasen/gunim"
@@ -34,6 +35,9 @@ var (
 	// at 4.5 to 1; a theme that wants all its text at a higher contrast
 	// raises it further.
 	studioLift = theme.Number("studio.lift", 0.25)
+	// studioHeading is how strong the small teal headings are, from 0
+	// to 1: full where the teal needs it to read on a light ground.
+	studioHeading = theme.Number("studio.heading", 0.85)
 )
 
 // palette is the studio's colours: ink for text and faint lines; night
@@ -46,7 +50,7 @@ type palette struct {
 	ink, night, panel, raised color.NRGBA
 	teal, sky, amber, coral   color.NRGBA
 	edge                      color.NRGBA
-	lift                      float32
+	lift, heading             float32
 }
 
 // colours is the studio's colours in l right now, part way through a
@@ -55,13 +59,17 @@ func colours(l *theme.Live) palette {
 	return palette{
 		ink: studioInk.Get(l), night: audioui.Ground.Get(l), panel: studioPanel.Get(l), raised: audioui.Raised.Get(l),
 		teal: audioui.Sound.Get(l), sky: audioui.Spread.Get(l), amber: audioui.Near.Get(l), coral: audioui.Over.Get(l),
-		edge: studioEdge.Get(l), lift: studioLift.Get(l),
+		edge: studioEdge.Get(l), lift: studioLift.Get(l), heading: studioHeading.Get(l),
 	}
 }
 
 // quiet is ink at alpha a, for quieter text and icons, raised by the
 // theme's lift.
 func (pal palette) quiet(a float32) color.NRGBA { return faded(pal.ink, a+(1-a)*pal.lift) }
+
+// head is the teal of the small headings, as LOUDNESS and CHAIN, at the
+// theme's strength for them.
+func (pal palette) head() color.NRGBA { return faded(pal.teal, pal.heading) }
 
 // outline draws the theme's edge round r, its corners radius round, at
 // alpha a.
@@ -87,7 +95,7 @@ func (pal palette) entries() []theme.Entry {
 		theme.Set(audioui.Spread, pal.sky),
 		theme.Set(audioui.Near, pal.amber),
 		theme.Set(audioui.Over, pal.coral),
-		theme.Set(studioEdge, pal.edge), theme.Set(studioLift, pal.lift),
+		theme.Set(studioEdge, pal.edge), theme.Set(studioLift, pal.lift), theme.Set(studioHeading, pal.heading),
 	}
 }
 
@@ -100,6 +108,13 @@ func faded(c color.NRGBA, a float32) color.NRGBA {
 }
 
 // mix blends a toward b by t.
+// over is c laid over the opaque bg.
+func over(c, bg color.NRGBA) color.NRGBA {
+	a := float64(c.A) / 255
+	ch := func(f, b uint8) uint8 { return uint8(math.Round(float64(f)*a + float64(b)*(1-a))) }
+	return color.NRGBA{R: ch(c.R, bg.R), G: ch(c.G, bg.G), B: ch(c.B, bg.B), A: 0xff}
+}
+
 func mix(a, b color.NRGBA, t float32) color.NRGBA { return anim.Mix(anim.ColorCodec, a, b, t) }
 
 // shaped is s shaped at size, from the cache.
@@ -342,7 +357,7 @@ func (c *valueChip) Paint(p *paint.Painter, f gunim.Frame, box geom.Size, _ guni
 	}
 	p.RRect(whole, 10, paint.Solid(fill))
 	pal.outline(p, whole, 10, 1)
-	shaped(c.label, 9, true).Paint(p, geom.Pt(10, 6), faded(pal.teal, 0.85))
+	shaped(c.label, 9, true).Paint(p, geom.Pt(10, 6), pal.head())
 	paintFit(p, c.text(c.value), 14, true, geom.Pt(10, 19), box.W-14, pal.ink)
 }
 
@@ -356,10 +371,14 @@ type pill struct {
 	press               func(*gunim.UI)
 	primary, warn, menu bool
 	lit                 bool
+	// warned glides the warning's look, an amber fill and edge, in and
+	// out.
+	warned *anim.Float
 }
 
 func newPill(words string, press func(*gunim.UI)) *pill {
-	b := &pill{Button: widget.NewButton(words), words: words, press: press}
+	b := &pill{Button: widget.NewButton(words), words: words, press: press, warned: anim.NewFloat(0)}
+	b.Add(b.warned)
 	b.KeepFocus = true
 	b.OnClick = func(u *gunim.UI) gunim.Intent {
 		b.press(u)
@@ -372,25 +391,75 @@ func (b *pill) setLit(on bool) { b.lit = on }
 
 // Layout implements [gunim.Node]: the button takes the pill's words
 // and states, then lays out as gunim's.
+// A warning is a state of its own, not a lit pill: its words, fill and
+// edge in amber, so it shows by its edge as well as its colour.
 func (b *pill) Layout(c gunim.Constraints, f gunim.Frame, kids gunim.Children) geom.Size {
-	b.Label, b.Active, b.Chevron = b.words, b.lit && !b.primary, b.menu
+	b.Label, b.Active, b.Chevron = b.words, b.lit && !b.primary && !b.warn, b.menu
 	b.Kind = widget.ButtonPlain
 	if b.primary {
 		b.Kind = widget.ButtonPrimary
 	}
-	b.Ink = theme.Token[color.NRGBA]{}
+	b.Ink, b.Ghost = theme.Token[color.NRGBA]{}, b.warn
 	if b.warn {
 		b.Ink = audioui.Near
+	}
+	if want := map[bool]float32{false: 0, true: 1}[b.warn]; b.warned.Target() != want {
+		b.warned.Animate(want, anim.Snappy)
 	}
 	return b.Button.Layout(c, f, kids)
 }
 
-// menuPillWidth is the width a pill of words that opens a menu takes:
-// its words, and its chevron after them.
-func menuPillWidth(words string) float32 { return pillWidth(words) + 10 + 10 }
+// Paint implements [gunim.Node]: gunim's button, over the warning's
+// fill and under its edge while it warns.
+func (b *pill) Paint(p *paint.Painter, f gunim.Frame, box geom.Size, kids gunim.Children) {
+	w := min(max(b.warned.Value(), 0), 1)
+	whole := geom.Rect{Max: box.Point()}
+	radius := min(widget.ButtonRadius.Get(f.Theme), box.H/2)
+	pal := colours(f.Theme)
+	fill, edge := pal.warnLook()
+	if w > 0.01 {
+		p.RRect(whole, radius, paint.Solid(faded(fill, w*float32(fill.A)/255)))
+	}
+	b.Button.Paint(p, f, box, kids)
+	if w > 0.01 {
+		p.RRectStroke(whole.Inset(geom.Uniform(0.75)), radius, paint.Solid(color.NRGBA{}), paint.Stroke{Width: 1.5, Color: faded(edge, w)})
+	}
+}
 
-// pillWidth is the width a pill of words takes, at the studio's sizes
-// (studioSizes): its words in the button's face, and its padding.
-func pillWidth(words string) float32 {
-	return float32(math.Ceil(float64(text.InterMedium().Shape(words, studioTextSize).Advance))) + 2*studioButtonPadding
+// warnLook is a warning pill's fill and edge: the fill a card's colour
+// tinted amber, solid, so its amber words read the same on any ground.
+func (pal palette) warnLook() (fill, edge color.NRGBA) {
+	return mix(pal.raised, pal.amber, 0.14), pal.amber
+}
+
+// menuPillWidth is the width a pill of words that opens a menu takes in
+// th: its words, and its chevron after them.
+func menuPillWidth(th *theme.Live, words string) float32 { return probeWidth(th, words, true) }
+
+// pillWidth is the width a pill of words takes in th, as gunim's button
+// lays it out: in the theme's button face, text size and scale, with its
+// padding.
+func pillWidth(th *theme.Live, words string) float32 { return probeWidth(th, words, false) }
+
+// widthProbe is a button laid out to measure pills, one layout at a
+// time; probeTheme the theme it measures in before a widget has one.
+var (
+	widthProbe = struct {
+		sync.Mutex
+		b *widget.Button
+	}{b: widget.NewButton("")}
+	probeTheme = sync.OnceValue(func() *theme.Live { return theme.NewLive(darkTheme()) })
+)
+
+// probeWidth is the width a button of words takes in th, with a chevron
+// after them or not. A nil th is the default theme.
+func probeWidth(th *theme.Live, words string, chevron bool) float32 {
+	if th == nil {
+		th = probeTheme()
+	}
+	widthProbe.Lock()
+	defer widthProbe.Unlock()
+	b := widthProbe.b
+	b.Label, b.Chevron = words, chevron
+	return float32(math.Ceil(float64(b.Layout(gunim.Loose(geom.Sz(1e6, 1e6)), gunim.Frame{Theme: th}, gunim.Children{}).W)))
 }

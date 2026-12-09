@@ -2,7 +2,6 @@ package main
 
 import (
 	"image/color"
-	"math"
 	"testing"
 
 	"github.com/marrasen/gunim/audioui"
@@ -127,13 +126,6 @@ func TestHighContrastBarsRead(t *testing.T) {
 	}
 }
 
-// over is c laid over the opaque bg.
-func over(c, bg color.NRGBA) color.NRGBA {
-	a := float64(c.A) / 255
-	ch := func(f, b uint8) uint8 { return uint8(math.Round(float64(f)*a + float64(b)*(1-a))) }
-	return color.NRGBA{R: ch(c.R, bg.R), G: ch(c.G, bg.G), B: ch(c.B, bg.B), A: 0xff}
-}
-
 // contrast is the contrast ratio of two opaque colours, as WCAG reckons
 // it.
 func contrast(a, b color.NRGBA) float64 { return paint.ContrastRatio(a, b) }
@@ -197,7 +189,14 @@ func TestEveryThemeReads(t *testing.T) {
 				check(text, what+" on "+gn, fg, bg)
 			}
 		}
+		for gn, bg := range grounds {
+			check(text, "a small teal heading on "+gn, pal.head(), bg)
+		}
+		pill, word := pal.switchLit()
+		check(text, "the view switch's lit word", word, over(pill, over(faded(pal.ink, 0.06), pal.panel)))
 		ink := widget.Ink.Get(l)
+		check(text, "a segmented control's chosen word", widget.SegmentedSelectedInk.GetOr(l, widget.ButtonStrongInk.Get(l)),
+			widget.SegmentedPill.GetOr(l, widget.Accent.Get(l)))
 		check(text, "a dialog's text", ink, widget.DialogFill.Get(l))
 		check(text, "a caption in a dialog", widget.CaptionInk.Get(l), widget.DialogFill.Get(l))
 		check(text, "a field's text", ink, widget.FieldFill.Get(l))
@@ -219,5 +218,19 @@ func TestEveryThemeReads(t *testing.T) {
 		// The accent marks what is chosen: a segment's pill, a focus ring.
 		check(state, "the accent on a panel", widget.Accent.Get(l), pal.panel)
 		check(state, "the accent on the background", widget.Accent.Get(l), pal.night)
+		// A lit pill shows by its edge, as the button draws it: the
+		// theme's own, or the accent at 0x8c.
+		accent := widget.Accent.Get(l)
+		accent.A = 0x8c
+		edge := widget.ButtonActiveEdge.GetOr(l, accent)
+		check(state, "a lit button's edge on a panel", edge, pal.panel)
+		check(state, "a lit button's edge on the background", edge, pal.night)
+		// A warning pill shows by its amber edge, its words amber on its
+		// amber fill.
+		warnFill, warnEdge := pal.warnLook()
+		for gn, bg := range map[string]color.NRGBA{"a panel": pal.panel, "the background": pal.night} {
+			check(state, "a warning button's edge on "+gn, warnEdge, bg)
+			check(text, "a warning button's words on "+gn, audioui.Near.Get(l), over(warnFill, bg))
+		}
 	}
 }

@@ -106,7 +106,7 @@ func (s *strip) Paint(p *paint.Painter, f gunim.Frame, box geom.Size, _ gunim.Ch
 	whole := geom.Rect{Max: box.Point()}
 	p.RRect(whole, 16, paint.Solid(pal.panel))
 	a := s.r.state
-	shaped("ALBUM", 10, true).Paint(p, geom.Pt(14, 10), faded(pal.teal, 0.85))
+	shaped("ALBUM", 10, true).Paint(p, geom.Pt(14, 10), pal.head())
 	band := geom.Rc(10, 28, box.W-20, box.H-38)
 	at, _, playing := s.r.d.position()
 	for i, t := range a.Tracks {

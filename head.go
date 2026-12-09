@@ -190,11 +190,11 @@ func (h *trackHead) Step(dt time.Duration) bool {
 
 // Layout implements [gunim.Node]: the switch and Follow at the right,
 // Follow taking as much room as it is in; the field over the title.
-func (h *trackHead) Layout(c gunim.Constraints, _ gunim.Frame, kids gunim.Children) geom.Size {
+func (h *trackHead) Layout(c gunim.Constraints, f gunim.Frame, kids gunim.Children) geom.Size {
 	h.size = c.Max
 	mid := h.size.H / 2
 	in := min(max(h.followIn.Value(), 0), 1)
-	fw := pillWidth("Follow: Scroll")
+	fw := pillWidth(f.Theme, "Follow: Scroll")
 	if in < 0.01 && h.followIn.Target() == 0 {
 		kids.At(1).Layout(gunim.Tight(geom.Size{}))
 	} else {

@@ -129,9 +129,9 @@ func (t *editTools) Children() []gunim.Node {
 // the fade in, the start, the end, the fade out, the gain. The buttons
 // keep their words whole; the values share what room is left, up to
 // their own widths, and the gaps grow to fill the row.
-func (t *editTools) Layout(c gunim.Constraints, _ gunim.Frame, kids gunim.Children) geom.Size {
+func (t *editTools) Layout(c gunim.Constraints, f gunim.Frame, kids gunim.Children) geom.Size {
 	size := c.Max
-	widths := []float32{92, 44, 96, pillWidth("Trim to sound"), 96, pillWidth("End at sound"), 92, 44, 92, pillWidth("Matching…")}
+	widths := []float32{92, 44, 96, pillWidth(f.Theme, "Trim to sound"), 96, pillWidth(f.Theme, "End at sound"), 92, 44, 92, pillWidth(f.Theme, "Matching…")}
 	button := func(i int) bool { return i == 3 || i == 5 || i == 9 }
 	const gap = 8
 	var buttons, values float32

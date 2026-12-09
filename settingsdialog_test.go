@@ -16,6 +16,7 @@ import (
 	"github.com/marrasen/gunim/audio/speaker"
 	"github.com/marrasen/gunim/audioui"
 	"github.com/marrasen/gunim/geom"
+	"github.com/marrasen/gunim/input"
 	"github.com/marrasen/gunim/theme"
 	"github.com/marrasen/gunim/widget"
 )
@@ -508,4 +509,77 @@ func keptEdits(t *testing.T, w *gunim.Window) SaveThemeEdits {
 		t.Fatal("the window asked to keep no changes")
 	}
 	return *last
+}
+
+// Each of the settings' tabs, clicked, shows its own page, with its
+// controls in it.
+func TestEachSettingsTabShowsItsPage(t *testing.T) {
+	w := gunim.NewOffscreen(geom.Sz(1440, 900), nil)
+	var s *settingsDialog
+	gunim.RegisterView(w, "settings", func(d SettingsDraft) *settingsDialog { s = newSettingsDialog(d); return s },
+		func(s *settingsDialog, d SettingsDraft, u *gunim.UI) { s.show(d, u) })
+	c := w.Client()
+	if err := c.Mount(gunim.Root, "settings", "settings", SettingsDraft{Theme: themeName}, settingsTopic); err != nil {
+		t.Fatal(err)
+	}
+	run := func(n int) {
+		for range n {
+			w.Frame(time.Second / 60)
+		}
+	}
+	run(30)
+	bounds := func(n gunim.Node) (geom.Rect, bool) {
+		var b geom.Rect
+		var ok bool
+		gunim.RegisterPatch(w, "settings", func(_ *settingsDialog, _ struct{}, u *gunim.UI) { b, ok = u.Bounds(n) })
+		if err := c.Patch("settings", struct{}{}); err != nil {
+			t.Fatal(err)
+		}
+		run(1)
+		return b, ok
+	}
+	bar, ok := bounds(s.tabs)
+	if !ok || bar.Size().W < 1 {
+		t.Fatalf("the tabs are not laid out: %v", bar)
+	}
+	// A control on each page.
+	controls := []gunim.Node{s.driver, s.look, s.updates}
+	reached := map[int]bool{}
+	// Across the bar and back, so each title is clicked from either
+	// side. The bar is measured before each click: the Look tab widens
+	// the dialog.
+	for _, x := range append(steps(2, 400, 6), steps(400, 2, -6)...) {
+		bar, _ := bounds(s.tabs)
+		if bar.Min.X+x > bar.Max.X-2 {
+			continue
+		}
+		at := geom.Pt(bar.Min.X+x, bar.Center().Y)
+		w.Input(input.PointerMove{Pos: at})
+		w.Input(input.PointerDown{Pos: at, Button: input.ButtonPrimary, Clicks: 1})
+		w.Input(input.PointerUp{Pos: at, Button: input.ButtonPrimary})
+		run(40)
+		i := s.tabs.Selected()
+		if i != s.tab {
+			t.Fatalf("tab %d chosen, the dialog shows tab %d", i, s.tab)
+		}
+		if s.pages.Page() != s.pageList[i] {
+			t.Fatalf("tab %d chosen, its page is not shown", i)
+		}
+		if b, ok := bounds(controls[i]); !ok || b.Size().W < 1 || !(geom.Rect{Max: geom.Pt(1440, 900)}).Contains(b.Center()) {
+			t.Fatalf("tab %d chosen, its control is not in view: %v", i, b)
+		}
+		reached[i] = true
+	}
+	if len(reached) != 3 {
+		t.Fatalf("clicking across the tabs reached %v, want all 3", reached)
+	}
+}
+
+// steps are from, from+by, ... up to to.
+func steps(from, to, by float32) []float32 {
+	var out []float32
+	for x := from; (by > 0 && x <= to) || (by < 0 && x >= to); x += by {
+		out = append(out, x)
+	}
+	return out
 }

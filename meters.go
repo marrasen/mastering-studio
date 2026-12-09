@@ -274,7 +274,7 @@ func (m *meters) takeInput(dt time.Duration) {
 func (m *meters) paintLoudness(p *paint.Painter, f gunim.Frame, box geom.Size, y float32) float32 {
 	pal := colours(f.Theme)
 	target := m.r.state.Target
-	shaped("LOUDNESS", 10, true).Paint(p, geom.Pt(16, y), faded(pal.teal, 0.85))
+	shaped("LOUDNESS", 10, true).Paint(p, geom.Pt(16, y), pal.head())
 	shaped(fmt.Sprintf("target %.1f LUFS", target), 10, false).Paint(p, geom.Pt(100, y), pal.quiet(0.4))
 	return m.loud.Paint(p, f.Theme, geom.Rc(16, y+20, box.W-32, 0), target)
 }
@@ -284,7 +284,7 @@ func (m *meters) paintLoudness(p *paint.Painter, f gunim.Frame, box geom.Size, y
 // under it.
 func (m *meters) paintScope(p *paint.Painter, f gunim.Frame, box geom.Size, y float32) float32 {
 	pal := colours(f.Theme)
-	shaped("STEREO", 10, true).Paint(p, geom.Pt(16, y), faded(pal.teal, 0.85))
+	shaped("STEREO", 10, true).Paint(p, geom.Pt(16, y), pal.head())
 	// How the sound is listened to, at the right: amber while it is
 	// other than stereo, so it is not forgotten.
 	m.listenRects = m.listenRects[:0]
@@ -325,7 +325,7 @@ func (m *meters) paintSpectrum(p *paint.Painter, f gunim.Frame, area geom.Rect) 
 	// switches.
 	head := area.Min.Sub(geom.Pt(0, 2))
 	spec, gram := shaped("SPECTRUM", 10, true), shaped("SPECTROGRAM", 10, true)
-	on, off := faded(pal.teal, 0.85), pal.quiet(0.35)
+	on, off := pal.head(), pal.quiet(0.35)
 	if m.showGram {
 		on, off = off, on
 	}

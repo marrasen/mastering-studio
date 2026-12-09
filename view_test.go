@@ -16,6 +16,7 @@ import (
 	"github.com/marrasen/gunim/driver"
 	"github.com/marrasen/gunim/geom"
 	"github.com/marrasen/gunim/input"
+	"github.com/marrasen/gunim/theme"
 	"github.com/marrasen/gunim/widget"
 )
 
@@ -45,6 +46,11 @@ func stage(t testing.TB, a Album) (*gunim.Window, *root, func(int)) {
 	gunim.RegisterView(w, "album",
 		func(Album) *root { r = newRoot(d); return r },
 		func(r *root, s Album, u *gunim.UI) { r.show(s, u) })
+	// In the studio's own theme, as the app opens in.
+	for _, th := range studioThemes {
+		w.RegisterTheme(th.Theme)
+	}
+	_ = w.Client().SetTheme(themeName)
 	if err := w.Client().Mount(gunim.Root, "album", "album", a, albumTopic); err != nil {
 		t.Fatal(err)
 	}
@@ -402,11 +408,11 @@ func TestTheChainsCardsLeaveRoomForItsButtons(t *testing.T) {
 	run(40)
 	c := r.chain
 	// The A/B switch stands before the menu.
-	menuAt := c.size.W - menuPillWidth(c.more.words) - 8 - abSwitchW
+	menuAt := c.size.W - menuPillWidth(c.th, c.more.words) - 8 - abSwitchW
 	last := c.cards[c.order[len(c.order)-1]]
-	if c.rows != 1 || c.cardRect(last).Max.X > menuAt || c.addX+pillWidth("+ Plugin") > menuAt+1 {
+	if c.rows != 1 || c.cardRect(last).Max.X > menuAt || c.addX+pillWidth(c.th, "+ Plugin") > menuAt+1 {
 		t.Fatalf("in %d rows, the cards end at %.0f and the add button at %.0f, past the menu at %.0f", c.rows,
-			c.cardRect(last).Max.X, c.addX+pillWidth("+ Plugin"), menuAt)
+			c.cardRect(last).Max.X, c.addX+pillWidth(c.th, "+ Plugin"), menuAt)
 	}
 }
 
@@ -424,7 +430,7 @@ func TestAChainTooLongForItsRowTakesTwo(t *testing.T) {
 	// The first row clear of the menu, the second of the add button,
 	// which ends inside the row; the second row's cards under the first's.
 	// The A/B switch stands before the menu.
-	menuAt := c.size.W - menuPillWidth(c.more.words) - 8 - abSwitchW
+	menuAt := c.size.W - menuPillWidth(c.th, c.more.words) - 8 - abSwitchW
 	rows := c.splitRows(c.order)
 	for _, id := range rows[0] {
 		if r := c.cardRect(c.cards[id]); r.Max.X > menuAt || math.Abs(float64(r.Center().Y-rowMid(0))) > 0.5 {
@@ -436,7 +442,7 @@ func TestAChainTooLongForItsRowTakesTwo(t *testing.T) {
 			t.Errorf("a card of the second row is at %v, the add button at %.0f", r, c.addX)
 		}
 	}
-	if c.addX+pillWidth("+ Plugin") > c.size.W || c.addY != rowMid(1) {
+	if c.addX+pillWidth(c.th, "+ Plugin") > c.size.W || c.addY != rowMid(1) {
 		t.Errorf("the add button is at %.0f, %.0f, in a row %.0f wide", c.addX, c.addY, c.size.W)
 	}
 	// The sound runs along both rows, round from the first to the second.
@@ -1623,8 +1629,8 @@ func TestSwitchingPluginsGlidesTheirNameAndHidesWhatIsUnder(t *testing.T) {
 	if s := sw.swap.Value(); s <= 0.05 || s >= 0.95 || sw.wasName != "Braid" {
 		t.Errorf("partway, the names have swapped %v, from %q", s, sw.wasName)
 	}
-	if mid <= short+1 || mid >= pillWidth(other.Label)+switchClose-1 {
-		t.Errorf("partway, the plugin's part is %v wide, from %v to %v", mid, short, pillWidth(other.Label)+switchClose)
+	if mid <= short+1 || mid >= pillWidth(sw.th, other.Label)+switchClose-1 {
+		t.Errorf("partway, the plugin's part is %v wide, from %v to %v", mid, short, pillWidth(sw.th, other.Label)+switchClose)
 	}
 	if len(r.pane.sheets) != 2 {
 		t.Errorf("partway, %d sheets", len(r.pane.sheets))
@@ -1642,7 +1648,7 @@ func TestSwitchingPluginsGlidesTheirNameAndHidesWhatIsUnder(t *testing.T) {
 		run(1)
 	}
 	run(30)
-	if sw.swap.Value() < 0.99 || math.Abs(float64(sw.partW(partPlugin)-(pillWidth(other.Label)+switchClose))) > 0.5 {
+	if sw.swap.Value() < 0.99 || math.Abs(float64(sw.partW(partPlugin)-(pillWidth(sw.th, other.Label)+switchClose))) > 0.5 {
 		t.Errorf("after, the names have swapped %v, the part %v wide", sw.swap.Value(), sw.partW(partPlugin))
 	}
 }
@@ -1840,5 +1846,32 @@ func BenchmarkAFramePlaying(b *testing.B) {
 	for range b.N {
 		mix(time.Second / 60)
 		run(1)
+	}
+}
+
+// With the theme's text larger, each pill grows to its words, and the
+// words are not cut short.
+func TestPillsGrowWithTheText(t *testing.T) {
+	w, r, run := stage(t, album())
+	big := theme.ScaleText(darkTheme(), 1.4)
+	big.Name = "big"
+	w.RegisterTheme(big)
+	if err := w.Client().SetTheme("big"); err != nil {
+		t.Fatal(err)
+	}
+	run(60)
+	live, base := theme.NewLive(big), theme.NewLive(darkTheme())
+	// A button of the words alone, laid out as wide as it likes.
+	natural := func(th *theme.Live, words string) float32 {
+		return widget.NewButton(words).Layout(gunim.Loose(geom.Sz(1e6, 1e6)), gunim.Frame{Theme: th}, gunim.Children{}).W
+	}
+	for _, b := range []*pill{r.trans.match, r.trans.album, r.trans.bypass} {
+		want := natural(live, b.words)
+		if small := natural(base, b.words); want < small*1.2 {
+			t.Errorf("%q at 1.4 times the text is %.1f wide, at 1 %.1f", b.words, want, small)
+		}
+		if got := boundsOf(t, w, run, b).Size().W; got < want-0.5 {
+			t.Errorf("%q is laid out %.1f wide, its words and padding take %.1f", b.words, got, want)
+		}
 	}
 }
