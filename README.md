@@ -67,9 +67,11 @@ studio plays. Choose the sample rate and bit depth you master to, such
 as 44.1 kHz and 16 bits with dither: a track at that rate then plays
 sample for sample, rounded as the exported file is. On Windows, play
 through your audio interface's ASIO driver, which plays at the rate
-you choose. Through Windows' own sound, or PulseAudio and PipeWire on
-Linux, the system may resample to the rate its device is set to; the
-settings tell you when it does. The buffer grows by itself each time
+you choose; Control panel opens the driver's own settings. On Linux,
+play through JACK, through PipeWire, or straight to a sound card by
+ALSA, past the sound server. Through the system's own sound, the
+system may resample to the rate its device is set to; the settings
+tell you when it does. The buffer grows by itself each time
 the sound breaks up, or untick Auto to hold it at a size you choose.
 The settings also paint the studio Dark, Light, High contrast or Dim.
 

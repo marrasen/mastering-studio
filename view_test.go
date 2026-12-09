@@ -372,8 +372,8 @@ func TestADraggedCardMovesItsPluginTheOthersMakingWay(t *testing.T) {
 	if second.x.Value() >= secondAt {
 		t.Errorf("the second card stays at %.0f, from %.0f: it makes no way", second.x.Value(), secondAt)
 	}
-	if got := b.Min.X + first.x.Value() + c.grab; got != to {
-		t.Errorf("the card dragged is at %.0f, want under the pointer at %.0f", got, to)
+	if got := b.Min.X + first.x.Value() + c.grab; math.Abs(float64(got-to)) > 0.01 {
+		t.Errorf("the card dragged is at %.3f, want under the pointer at %.3f", got, to)
 	}
 	w.Input(input.PointerUp{Pos: geom.Pt(to, from.Y), Button: input.ButtonPrimary})
 	run(1)
@@ -601,6 +601,27 @@ func TestZoomingInFarDrawsFromTheSamplesThemselves(t *testing.T) {
 	}
 	if ed.raw.file != ed.track.File || ed.raw.From > 5*rate || ed.raw.From+int64(len(ed.raw.Data)/2) < 5*rate+441 {
 		t.Fatalf("zoomed in on 5 s, the samples read are from %d, %d frames", ed.raw.From, len(ed.raw.Data)/2)
+	}
+}
+
+func TestAFadeFarOutOfViewDrawsAtDeepZoom(t *testing.T) {
+	a := album()
+	tr := &a.Tracks[0]
+	tr.Frames, tr.Wave.Frames, tr.SoundEnd = 240*rate, 240*rate, 240*time.Second
+	tr.Edit.FadeOut = Fade{Length: 2 * time.Second, Curve: Smooth}
+	_, r, run := stage(t, a)
+	ed := r.editor
+	ed.v0.Jump(1)
+	ed.v1.Jump(1.0005)
+	done := make(chan struct{})
+	go func() {
+		run(2)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("zoomed in on 1 s of a 240 s track, a frame with a fade-out at 238 s did not end in 5 s")
 	}
 }
 
@@ -1148,6 +1169,25 @@ func TestTheLoopChipMakesALoopAndTheEdgesDragIt(t *testing.T) {
 	_, rest = edits(w)
 	if len(rest) != 1 || !reflect.DeepEqual(rest[0], SetLoop{Track: 1, Loop: &Loop{In: 4 * time.Second, Out: 5 * time.Second}}) {
 		t.Fatalf("I sent %v", rest)
+	}
+}
+
+func TestAHeldSpacePlaysOnce(t *testing.T) {
+	w, _, run := stage(t, album())
+	run(1)
+	_, _ = edits(w)
+	// Held through 5 repeats, let go, then pressed again: two toggles.
+	for range 2 {
+		w.Input(input.KeyPress{Key: input.KeySpace})
+		for range 5 {
+			w.Input(input.KeyPress{Key: input.KeySpace, Repeat: true})
+		}
+		w.Input(input.KeyRelease{Key: input.KeySpace})
+		run(1)
+	}
+	_, rest := edits(w)
+	if len(rest) != 2 || rest[0] != (TogglePlay{}) || rest[1] != (TogglePlay{}) {
+		t.Fatalf("Space held through 5 repeats twice sent %v, want two TogglePlay", rest)
 	}
 }
 

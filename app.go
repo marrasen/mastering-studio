@@ -109,11 +109,14 @@ type (
 		// slot ShowGo, each time ShowGos counts up.
 		ShowGo  int
 		ShowGos int
-		// Fallback is the ASIO driver chosen that failed to start, and
+		// Fallback is the driver chosen that failed to start, and
 		// FallbackWhy why, while the system's sound plays in its place;
 		// Fallbacks counts the failures, so the window asks of each once.
+		// FallbackPanel says the driver has a control panel of its own,
+		// as an ASIO driver does, to try it again from.
 		Fallback, FallbackWhy string
 		Fallbacks             int
+		FallbackPanel         bool
 		// Loudness is the album's, every track measured together, as
 		// bs1770gain measures an album, once every track is measured.
 		Loudness Measure
@@ -540,8 +543,9 @@ type app struct {
 	// output is how the studio plays its sound, and theme the theme it
 	// is painted in, both kept for the computer. settingsOpen says the
 	// settings' dialog is up, told anew at each of settingsTick, with
-	// the ASIO drivers found as it opened, the outputs of the driver
-	// chosen, and the studio as installed, or nil.
+	// the drivers found as it opened and those of them with a control
+	// panel of their own, the outputs of the driver chosen, and the
+	// studio as installed, or nil.
 	output Output
 	theme  string
 	// themeEdits are the changes made to each theme in the settings'
@@ -572,6 +576,7 @@ type app struct {
 	settingsOpen bool
 	settingsTick *time.Ticker
 	drivers      []string
+	panels       []string
 	outputNames  []string
 	installed    *install.Installation
 	// version counts each track's changes, so a measuring tells whether

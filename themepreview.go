@@ -30,8 +30,13 @@ func newThemePreview() gunim.Node {
 // studioCorner paints a track as the studio shows it: its row, its
 // waveform with a fade in and the short-term loudness over it, a
 // reference, and loudness bars on, near and off their target. size is
-// its size, as last laid out.
-type studioCorner struct{ size geom.Size }
+// its size, as last laid out; level and curve hold the waveform's and
+// the loudness curve's points, kept from frame to frame.
+type studioCorner struct {
+	size  geom.Size
+	level []paint.AreaPoint
+	curve []paint.RibbonPoint
+}
 
 // cornerHeight is how tall the corner is.
 const cornerHeight = 236
@@ -43,7 +48,7 @@ func (s *studioCorner) Layout(c gunim.Constraints, _ gunim.Frame, _ gunim.Childr
 }
 
 // Paint implements [gunim.Node].
-func (*studioCorner) Paint(p *paint.Painter, f gunim.Frame, box geom.Size, _ gunim.Children) {
+func (s *studioCorner) Paint(p *paint.Painter, f gunim.Frame, box geom.Size, _ gunim.Children) {
 	pal := colours(f.Theme)
 	p.RRect(geom.Rect{Max: box.Point()}, 10, paint.Solid(pal.night))
 	panel := geom.Rc(10, 10, box.W-20, box.H-20)
@@ -70,22 +75,26 @@ func (*studioCorner) Paint(p *paint.Painter, f gunim.Frame, box geom.Size, _ gun
 	fade := wave.Size().W * 0.18
 	p.RRect(geom.Rc(wave.Min.X, wave.Min.Y, fade, wave.Size().H), 0, paint.Solid(faded(pal.sky, 0.07)))
 	audioui.Segment(p, geom.Pt(wave.Min.X, wave.Max.Y), geom.Pt(wave.Min.X+fade, wave.Min.Y), 1, faded(pal.sky, 0.6))
-	for bx := float32(0); bx < wave.Size().W; bx += 3 {
+	// The waveform is one area, its top and its foot mirrored about the
+	// middle.
+	body := faded(pal.teal, 0.85)
+	s.level = s.level[:0]
+	for bx := float32(0); bx <= wave.Size().W; bx += 3 {
 		t := float64(bx / wave.Size().W)
 		h := float32(0.25+0.6*math.Abs(math.Sin(t*19)*math.Cos(t*7))) * wave.Size().H / 2
 		h *= min(1, bx/fade)
-		p.RRect(geom.Rc(wave.Min.X+bx, mid-h, 2, 2*h), 1, paint.Solid(faded(pal.teal, 0.85)))
+		s.level = append(s.level, paint.AreaPoint{At: geom.Pt(wave.Min.X+bx, mid-h), Base: geom.Pt(wave.Min.X+bx, mid+h),
+			Color: body, BaseColor: body})
 	}
+	p.Area(s.level)
 	short := audioui.Short.Get(f.Theme)
-	var prev geom.Point
+	s.curve = s.curve[:0]
 	for i := range 41 {
 		t := float32(i) / 40
 		pt := geom.Pt(wave.Min.X+t*wave.Size().W, wave.Min.Y+10+14*float32(1-math.Sin(float64(t)*5)*0.5)*min(1, 3*t+0.2))
-		if i > 0 {
-			audioui.Segment(p, prev, pt, 1.5, short)
-		}
-		prev = pt
+		s.curve = append(s.curve, paint.RibbonPoint{At: pt, Width: 1.5, Color: short})
 	}
+	p.Ribbon(s.curve)
 
 	// Loudness on its target, near it and off it.
 	y := wave.Max.Y + 14

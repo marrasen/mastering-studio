@@ -6,7 +6,6 @@ import (
 
 	"github.com/marrasen/gunim"
 	"github.com/marrasen/gunim/anim"
-	"github.com/marrasen/gunim/audioui"
 	"github.com/marrasen/gunim/geom"
 	"github.com/marrasen/gunim/input"
 	"github.com/marrasen/gunim/paint"
@@ -169,6 +168,8 @@ func (t *editTools) Paint(p *paint.Painter, _ gunim.Frame, box geom.Size, kids g
 // to the next, the drawing turning into the new shape.
 type curveChip struct {
 	anim.Group
+	// line holds the curve's points, kept from frame to frame.
+	line       []paint.RibbonPoint
 	rising     bool
 	curve, was Curve
 	turn       *anim.Float
@@ -232,7 +233,7 @@ func (c *curveChip) Paint(p *paint.Painter, f gunim.Frame, box geom.Size, _ guni
 	pal.outline(p, geom.Rect{Max: box.Point()}, 10, 1)
 	area := geom.Rc(8, 6, box.W-16, box.H-22)
 	m := float64(c.turn.Value())
-	var prev geom.Point
+	c.line = c.line[:0]
 	for i := range 17 {
 		u := float64(i) / 16
 		x := u
@@ -241,11 +242,9 @@ func (c *curveChip) Paint(p *paint.Painter, f gunim.Frame, box geom.Size, _ guni
 		}
 		v := c.was.at(u)*(1-m) + c.curve.at(u)*m
 		pt := geom.Pt(area.Min.X+area.Size().W*float32(x), area.Max.Y-area.Size().H*float32(v))
-		if i > 0 {
-			audioui.Segment(p, prev, pt, 1.6, pal.amber)
-		}
-		prev = pt
+		c.line = append(c.line, paint.RibbonPoint{At: pt, Width: 1.6, Color: pal.amber})
 	}
+	p.Ribbon(c.line)
 	run := shaped(curveNames[c.curve], 8, true)
 	run.Paint(p, geom.Pt((box.W-run.Advance)/2, box.H-14), pal.quiet(0.6))
 }

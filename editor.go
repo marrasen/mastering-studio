@@ -45,10 +45,14 @@ const (
 // pointer, and with Shift pans.
 type editor struct {
 	anim.Group
-	r     *root
-	track Track
-	edit  Edit
-	seq   int
+	// fadeLine and fadeShade hold a fade's curve and the shade over it,
+	// kept from frame to frame.
+	fadeLine  []paint.RibbonPoint
+	fadeShade []paint.AreaPoint
+	r         *root
+	track     Track
+	edit      Edit
+	seq       int
 	// v0 and v1 are the time the view runs from and to, in seconds of
 	// the file, gliding as it zooms and pans.
 	v0, v1 *anim.Float
@@ -107,11 +111,16 @@ type editor struct {
 	markGlow map[int]*anim.Float
 	cardIn   *anim.Float
 	cardID   int
-	// noteLaid is the note last laid out for its card.
+	// noteLaid is the note last laid out for its card, in the style
+	// of the frame it was laid out for.
 	noteLaid struct {
-		text string
-		para text.Paragraph
+		text  string
+		style text.Style
+		para  text.Paragraph
 	}
+	// noteStyle is how a note's text is set in this frame: its size at
+	// the window's scale.
+	noteStyle text.Style
 	// seekMark stops the seek a click on a note waits to make, as a
 	// second click writes the note anew instead.
 	seekMark func()
@@ -693,8 +702,9 @@ func (e *editor) heard() (float64, bool) {
 }
 
 // Layout implements [gunim.Node].
-func (e *editor) Layout(c gunim.Constraints, _ gunim.Frame, kids gunim.Children) geom.Size {
+func (e *editor) Layout(c gunim.Constraints, f gunim.Frame, kids gunim.Children) geom.Size {
 	e.size = c.Max
+	e.noteStyle = f.TextStyle(12)
 	// The field for a note, over where it goes.
 	w := float32(260)
 	x := max(4, min(e.xOf(e.writeAt.Seconds())-w/2, c.Max.W-w-4))
@@ -894,7 +904,10 @@ func (e *editor) paintFades(p *paint.Painter, pal palette, box geom.Size) {
 		{start, start + e.edit.FadeIn.Length.Seconds(), in, gripFadeIn},
 		{end - e.edit.FadeOut.Length.Seconds(), end, out, gripFadeOut},
 	} {
-		x0, x1 := e.xOf(f.from), e.xOf(f.to)
+		// Only the part in view is drawn. Zoomed in far, the fade's
+		// ends are far outside the box, where float32 steps of 2
+		// would be lost to rounding.
+		x0, x1 := max(e.xOf(f.from), 0), min(e.xOf(f.to), box.W)
 		if x1-x0 >= 1 {
 			gain := math.Pow(10, float64(e.edit.Gain)/20)
 			// A curve a channel over the waveform; one over the
@@ -903,19 +916,20 @@ func (e *editor) paintFades(p *paint.Painter, pal palette, box geom.Size) {
 			if e.r.state.View == ViewGram {
 				lanes, laneH = 1, 2*laneH
 			}
+			shade := faded(pal.night, 0.35)
 			for lane := range lanes {
 				lt := top + laneH*float32(lane)
-				var prev geom.Point
-				for x := x0; x <= x1; x += 2 {
+				e.fadeLine, e.fadeShade = e.fadeLine[:0], e.fadeShade[:0]
+				steps := int(math.Ceil(float64(x1-x0) / 2))
+				for i := range steps + 1 {
+					x := min(x0+2*float32(i), x1)
 					g := float32(e.envelope(e.tAt(x)) / gain)
-					y := lt + laneH*(1-min(g, 1))
-					p.RRect(geom.Rc(x, lt, 2, y-lt), 0, paint.Solid(faded(pal.night, 0.35)))
-					pt := geom.Pt(x, y)
-					if x > x0 {
-						audioui.Segment(p, prev, pt, 2, pal.amber)
-					}
-					prev = pt
+					pt := geom.Pt(x, lt+laneH*(1-min(g, 1)))
+					e.fadeShade = append(e.fadeShade, paint.AreaPoint{At: pt, Base: geom.Pt(x, lt), Color: shade, BaseColor: shade})
+					e.fadeLine = append(e.fadeLine, paint.RibbonPoint{At: pt, Width: 2, Color: pal.amber})
 				}
+				p.Area(e.fadeShade)
+				p.Ribbon(e.fadeLine)
 			}
 		}
 		// The handle, larger under the pointer or held.

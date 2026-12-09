@@ -75,7 +75,10 @@ func darkTheme() theme.Theme {
 	return theme.Make(themeName, append(darkColours.entries(),
 		theme.Set(widget.Accent, darkColours.teal),
 		theme.Set(widget.ButtonPrimaryFill, rgb(0x1f, 0x8f, 0x80)),
-		theme.Set(widget.ButtonPrimaryHover, rgb(0x2a, 0xa3, 0x92)))...)
+		theme.Set(widget.ButtonPrimaryHover, rgb(0x2a, 0xa3, 0x92)),
+		theme.Set(widget.ScrollbarHover, faded(darkColours.ink, 0.6)),
+		theme.Set(widget.SplitHot, darkColours.teal),
+		theme.Set(widget.SplitHandle, darkColours.teal))...)
 }
 
 // lightTheme is gunim's light widgets, at the dark theme's sizes, on
@@ -94,7 +97,10 @@ func lightTheme() theme.Theme {
 		theme.Set(widget.MenuHot, faded(c.teal, 0.16)),
 		theme.Set(widget.LinkInk, c.teal),
 		theme.Set(widget.ToastInfoInk, c.teal),
-		theme.Set(widget.SliderRowActive, faded(c.teal, 0.11)))...)
+		theme.Set(widget.SliderRowActive, faded(c.teal, 0.11)),
+		theme.Set(widget.ScrollbarHover, faded(c.ink, 0.55)),
+		theme.Set(widget.SplitHot, c.teal),
+		theme.Set(widget.SplitHandle, c.teal))...)
 	// The dark theme's sizes, as the studio's dialogs are laid out for.
 	for _, t := range []theme.Token[float32]{widget.TextSize, widget.ButtonRadius, widget.ButtonPadding,
 		widget.ButtonHeight, widget.DialogRadius, widget.DialogPadding, widget.DialogWidth, widget.DialogHeight,
@@ -147,13 +153,20 @@ func contrastTheme() theme.Theme {
 		theme.Set(widget.Knob, white),
 		theme.Set(widget.SliderRestMark, white),
 		theme.Set(widget.ScrollbarColor, faded(white, 0.7)),
+		theme.Set(widget.ScrollbarHover, white),
+		theme.Set(widget.SliderRowLabelInk, white),
 		theme.Set(widget.CardFill, black),
 		theme.Set(widget.ChipFill, rgb(0x59, 0x59, 0x59)),
 		theme.Set(widget.ChipHover, rgb(0x40, 0x40, 0x40)),
-		theme.Set(widget.ChipLead, rgb(0xe0, 0xe0, 0xe0)),
+		theme.Set(widget.ChipField, rgb(0xe0, 0xe0, 0xe0)),
 		theme.Set(widget.SplitLine, rgb(0x8a, 0x8a, 0x8a)),
+		theme.Set(widget.SplitHot, yellow),
+		theme.Set(widget.SplitHandle, yellow),
 		theme.Set(widget.ProgressTrack, rgb(0x8a, 0x8a, 0x8a)),
 		theme.Set(widget.MenubarFill, black),
+		theme.Set(widget.MenubarInk, white),
+		theme.Set(widget.TitleBarTitleInk, white),
+		theme.Set(widget.WindowButtonInk, white),
 		theme.Set(widget.MenubarHot, faded(yellow, 0.35)),
 		theme.Set(widget.WindowButtonHot, faded(white, 0.3)),
 		theme.Set(widget.LinkInk, yellow),
@@ -201,11 +214,14 @@ func dimTheme() theme.Theme {
 		theme.Set(widget.Knob, c.ink),
 		theme.Set(widget.SliderRestMark, faded(hint, 0.75)),
 		theme.Set(widget.ScrollbarColor, faded(c.ink, 0.3)),
+		theme.Set(widget.ScrollbarHover, faded(c.ink, 0.55)),
 		theme.Set(widget.CardFill, c.raised),
 		theme.Set(widget.ChipFill, fill),
 		theme.Set(widget.ChipHover, hot),
-		theme.Set(widget.ChipLead, hint),
+		theme.Set(widget.ChipField, hint),
 		theme.Set(widget.SplitLine, fill),
+		theme.Set(widget.SplitHot, c.teal),
+		theme.Set(widget.SplitHandle, c.teal),
 		theme.Set(widget.ProgressTrack, line),
 		theme.Set(widget.MenubarFill, c.panel),
 		theme.Set(widget.LinkInk, c.teal),

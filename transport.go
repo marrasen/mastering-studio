@@ -7,7 +7,6 @@ import (
 
 	"github.com/marrasen/gunim"
 	"github.com/marrasen/gunim/anim"
-	"github.com/marrasen/gunim/audioui"
 	"github.com/marrasen/gunim/geom"
 	"github.com/marrasen/gunim/icon"
 	"github.com/marrasen/gunim/paint"
@@ -22,6 +21,8 @@ import (
 // loud to listen.
 type transport struct {
 	anim.Group
+	// arc holds the waiting ring's points, kept from frame to frame.
+	arc              []paint.RibbonPoint
 	r                *root
 	back, play, next *iconButton
 	restart          *iconButton
@@ -271,11 +272,10 @@ func (t *transport) paintRing(p *paint.Painter, pal palette, c geom.Point) {
 	at := func(a float64) geom.Point {
 		return geom.Pt(c.X+radius*float32(math.Cos(a)), c.Y+radius*float32(math.Sin(a)))
 	}
-	prev := at(head - sweep)
-	for i := 1; i <= pieces; i++ {
+	t.arc = t.arc[:0]
+	for i := range pieces + 1 {
 		u := float64(i) / pieces
-		pt := at(head - sweep*(1-u))
-		audioui.Segment(p, prev, pt, 3, faded(pal.teal, float32(u)*min(in, 1)))
-		prev = pt
+		t.arc = append(t.arc, paint.RibbonPoint{At: at(head - sweep*(1-u)), Width: 3, Color: faded(pal.teal, float32(u)*min(in, 1))})
 	}
+	p.Ribbon(t.arc)
 }

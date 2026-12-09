@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/marrasen/gunim"
-	"github.com/marrasen/gunim/audio/asio"
+	"github.com/marrasen/gunim/audio/driver"
 	"github.com/marrasen/gunim/install"
 	"github.com/marrasen/gunim/theme"
 	"github.com/marrasen/gunim/themeedit"
@@ -23,11 +23,13 @@ import (
 type (
 	// SettingsDraft is what the settings' dialog shows.
 	SettingsDraft struct {
-		// Output is how the studio plays, Drivers the ASIO drivers it
-		// can play through, OutputNames the outputs of the driver
-		// chosen, by name, and Now how it plays at this moment.
+		// Output is how the studio plays, Drivers the drivers it can
+		// play through, Panels those of them with a control panel of
+		// their own (ASIO drivers), OutputNames the outputs of the
+		// driver chosen, by name, and Now how it plays at this moment.
 		Output      Output
 		Drivers     []string
+		Panels      []string
 		OutputNames []string
 		Now         OutputState
 		// Theme is the theme's name, and Edits the changes made to it,
@@ -64,7 +66,7 @@ type (
 	// window to update to one.
 	CheckForUpdates struct{}
 	// UseSystemSound plays through the system's own sound, in place of
-	// an ASIO driver.
+	// a driver.
 	UseSystemSound struct{}
 )
 
@@ -100,7 +102,7 @@ type settingsDialog struct {
 	driver, rate, bits, buffer *widget.Dropdown
 	dither, auto               *widget.Checkbox
 	panel                      *widget.Button
-	now, path, problem         *widget.Label
+	note, now, path, problem   *widget.Label
 	pairs                      *widget.Dropdown
 	firsts                     []int
 	pairFold                   *widget.Fold
@@ -124,7 +126,8 @@ func newSettingsDialog(d SettingsDraft) *settingsDialog {
 	s.driver.Label = "Output"
 	s.driver.SetSelected(slices.Index(d.Drivers, d.Output.Driver)+1, nil)
 	s.driver.OnChange = func(_ int, _ *gunim.UI) gunim.Intent { return set() }
-	s.panel = widget.NewButton("Driver settings…")
+	s.panel = widget.NewButton("Control panel…")
+	s.panel.Tooltip = "The ASIO driver's own settings"
 	s.panel.OnClick = widget.Sends(OpenControlPanel{})
 	s.pairs = widget.NewDropdown(nil)
 	s.pairs.Label = "Outputs"
@@ -161,7 +164,7 @@ func newSettingsDialog(d SettingsDraft) *settingsDialog {
 	s.buffer.OnChange = func(_ int, _ *gunim.UI) gunim.Intent { return set() }
 	s.buffer.SetSelected(nearestBuffer(d.Output.Buffer), nil)
 
-	s.now, s.path, s.problem = widget.NewLabel(""), widget.NewLabel(""), widget.NewLabel("")
+	s.note, s.now, s.path, s.problem = widget.NewLabel(""), widget.NewLabel(""), widget.NewLabel(""), widget.NewLabel("")
 	s.problem.Color = widget.DialogProblem
 	// The panel's button and the outputs show where there is a driver
 	// to choose.
@@ -175,7 +178,7 @@ func newSettingsDialog(d SettingsDraft) *settingsDialog {
 		Add("Bit depth", widget.Row(s.bits, s.dither)).
 		Add("Buffer", s.auto).
 		Add("", widget.Row(s.buffer))
-	soundPage := widget.Column(sound, s.now, s.path, s.problem)
+	soundPage := widget.Column(sound, s.note, s.now, s.path, s.problem)
 
 	labels := make([]string, len(studioThemes))
 	for i, t := range studioThemes {
@@ -263,9 +266,13 @@ func (s *settingsDialog) show(d SettingsDraft, u *gunim.UI) {
 // fill sets what follows from the draft: which choices apply, the
 // buffer an auto buffer has grown to, and what the sound does now.
 func (s *settingsDialog) fill(d SettingsDraft, u *gunim.UI) {
-	// A driver that failed to start opens its settings too: a change
-	// there may let it.
-	s.panel.Disabled = d.Output.Driver == ""
+	// A driver that failed to start opens its control panel too: a
+	// change there may let it. Only an ASIO driver has one.
+	s.panel.Disabled = !slices.Contains(d.Panels, d.Output.Driver)
+	s.panel.Why = ""
+	if d.Output.Driver != "" && s.panel.Disabled {
+		s.panel.Why = d.Output.Driver + " has no control panel of its own"
+	}
 	s.pairs.Disabled = d.Output.Driver == ""
 	s.pairFold.SetOpen(d.Output.Driver != "", u)
 	s.dither.Disabled = d.Output.bits() == 32
@@ -289,6 +296,7 @@ func (s *settingsDialog) fill(d SettingsDraft, u *gunim.UI) {
 	if !d.Installed {
 		s.installNote.Text = "The studio takes newer releases once it is installed."
 	}
+	s.note.Text = driverNote(d.Output.Driver)
 	s.now.Text, s.path.Text, s.problem.Text = soundNow(d.Now), soundPath(d), soundProblem(d)
 }
 
@@ -410,6 +418,15 @@ func soundNow(n OutputState) string {
 	return s
 }
 
+// driverNote says what choosing the driver of the name means for the
+// computer's other programs, where it means something.
+func driverNote(name string) string {
+	if strings.HasPrefix(name, driver.ALSAPrefix) {
+		return "The studio has this card to itself, for the shortest delay. Other programs can't play through it while it is chosen."
+	}
+	return ""
+}
+
 // soundPath says what the sound passes through on its way out, and
 // where the system resamples it.
 func soundPath(d SettingsDraft) string {
@@ -418,11 +435,18 @@ func soundPath(d SettingsDraft) string {
 		return ""
 	}
 	if n.Driver != "" {
-		kind := fmt.Sprintf("%d-bit integer", n.DriverBits)
-		if n.DriverFloat {
-			kind = fmt.Sprintf("%d-bit float", n.DriverBits)
+		s := fmt.Sprintf("%s plays it at %s", n.Driver, hz(n.Rate))
+		switch {
+		case n.DriverBits == 0:
+		case n.DriverFloat:
+			s += fmt.Sprintf(", in %d-bit float samples", n.DriverBits)
+		default:
+			s += fmt.Sprintf(", in %d-bit integer samples", n.DriverBits)
 		}
-		return fmt.Sprintf("%s plays it at %s, in %s samples, %d at a time.", n.Driver, hz(n.Rate), kind, n.DriverBuffer)
+		if n.DriverBuffer > 0 {
+			s += fmt.Sprintf(", %d at a time", n.DriverBuffer)
+		}
+		return s + "."
 	}
 	if n.DeviceRate != 0 && n.DeviceRate != n.Rate {
 		where := "the system's sound settings"
@@ -431,7 +455,10 @@ func soundPath(d SettingsDraft) string {
 		}
 		s := fmt.Sprintf("The system resamples it to %s for the device. To hear %s as it is, set the device to %s in %s",
 			hz(n.DeviceRate), hz(n.Rate), hz(n.Rate), where)
-		if len(d.Drivers) > 0 {
+		switch {
+		case slices.ContainsFunc(d.Drivers, func(n string) bool { return strings.HasPrefix(n, driver.ALSAPrefix) }):
+			s += ", or choose the sound card under ALSA, which plays to it directly"
+		case len(d.Panels) > 0:
 			s += ", or choose an ASIO driver"
 		}
 		return s + "."
@@ -470,7 +497,7 @@ func pairProblem(d SettingsDraft) string {
 
 // settingsDraft is the settings' dialog's state.
 func (a *app) settingsDraft() SettingsDraft {
-	return SettingsDraft{Output: a.output, Drivers: a.drivers, OutputNames: a.outputNames, Now: a.d.outputState(), Theme: a.theme, Edits: a.themeEdits[a.theme],
+	return SettingsDraft{Output: a.output, Drivers: a.drivers, Panels: a.panels, OutputNames: a.outputNames, Now: a.d.outputState(), Theme: a.theme, Edits: a.themeEdits[a.theme],
 		Installed: a.installed != nil, Updates: a.updatesMode(), Beta: a.Beta, Checking: a.checking, Checked: a.checked}
 }
 
@@ -490,12 +517,7 @@ func (a *app) openSettings(open bool) {
 	a.settingsOpen = open
 	var err error
 	if open {
-		a.drivers = nil
-		if ds, derr := asio.Drivers(); derr == nil {
-			for _, d := range ds {
-				a.drivers = append(a.drivers, d.Name)
-			}
-		}
+		a.drivers, a.panels = listDrivers()
 		a.outputNames = driverOutputs(a.output.Driver)
 		a.installed, _ = install.Find(installer())
 		a.settingsTick = time.NewTicker(500 * time.Millisecond)
@@ -546,16 +568,33 @@ func (a *app) themed(name string) theme.Theme {
 	return themeEdits(a.themeEdits[name]).Over(studioThemeNamed(name).Theme)
 }
 
-// driverOutputs returns the names of the outputs of the ASIO driver
+// listDrivers lists the drivers the studio can play through, by name,
+// and those of them with a control panel of their own: ASIO drivers,
+// on Windows. A test puts a function of its own here.
+var listDrivers = func() (names, panels []string) {
+	ds, err := driver.Drivers()
+	if err != nil {
+		log.Printf("mastering: listing the drivers: %v", err)
+	}
+	for _, d := range ds {
+		names = append(names, d.Name)
+		if d.CLSID != "" {
+			panels = append(panels, d.Name)
+		}
+	}
+	return names, panels
+}
+
+// driverOutputs returns the names of the outputs of the driver
 // named, or none where it can't say; a test puts a function of its own
 // here.
-var driverOutputs = func(driver string) []string {
-	if driver == "" {
+var driverOutputs = func(name string) []string {
+	if name == "" {
 		return nil
 	}
-	_, outs, err := asio.Channels(driver)
+	_, outs, err := driver.Channels(name)
 	if err != nil {
-		log.Printf("mastering: the outputs of %s: %v", driver, err)
+		log.Printf("mastering: the outputs of %s: %v", name, err)
 		return nil
 	}
 	return outs
@@ -583,18 +622,31 @@ func (a *app) setOutput(o Output) {
 	a.tellFallback()
 }
 
+// problemWhy is a driver's problem without the name of the package
+// that tells it, as "asio: " or "jack: ", for a person to read.
+func problemWhy(p string) string {
+	if pkg, rest, ok := strings.Cut(p, ": "); ok && pkg != "" && strings.IndexFunc(pkg, func(r rune) bool { return r < 'a' || r > 'z' }) < 0 {
+		return rest
+	}
+	return p
+}
+
 // tellFallback has the window ask about a driver chosen that failed to
 // start, while the system's sound plays in its place, and stop asking
 // once the driver plays or another output is chosen.
 func (a *app) tellFallback() {
 	st := a.d.outputState()
 	if a.output.Driver == "" || st.Driver != "" || st.Silent {
-		a.Fallback, a.FallbackWhy = "", ""
+		a.Fallback, a.FallbackWhy, a.FallbackPanel = "", "", false
 		return
 	}
-	why := strings.TrimPrefix(st.Problem, "asio: ")
+	why := problemWhy(st.Problem)
 	if a.Fallback != a.output.Driver || a.FallbackWhy != why {
+		if !slices.Contains(a.drivers, a.output.Driver) {
+			a.drivers, a.panels = listDrivers()
+		}
 		a.Fallback, a.FallbackWhy = a.output.Driver, why
+		a.FallbackPanel = slices.Contains(a.panels, a.output.Driver)
 		a.Fallbacks++
 	}
 }
