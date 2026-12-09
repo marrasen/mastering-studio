@@ -30,8 +30,10 @@ var (
 	// in a theme that tells them apart by their fills alone.
 	studioEdge = theme.Color("studio.edge", color.NRGBA{})
 	// studioLift is how far quieter text is raised toward full ink, from
-	// 0 to 1, for a theme that wants all its text at a higher contrast.
-	studioLift = theme.Number("studio.lift", 0)
+	// 0 to 1, so the quietest text the studio draws, at 35%, still reads
+	// at 4.5 to 1; a theme that wants all its text at a higher contrast
+	// raises it further.
+	studioLift = theme.Number("studio.lift", 0.25)
 )
 
 // palette is the studio's colours: ink for text and faint lines; night
@@ -344,103 +346,51 @@ func (c *valueChip) Paint(p *paint.Painter, f gunim.Frame, box geom.Size, _ guni
 	paintFit(p, c.text(c.value), 14, true, geom.Pt(10, 19), box.W-14, pal.ink)
 }
 
-// pill is a button of words, lit while on.
+// pill is a button of words, gunim's own: lit (Active) while on, in
+// the accent where primary, in amber where warn says it waits on the
+// user, and with a chevron where menu says it opens a menu. A click
+// leaves the keyboard where it was, so Space still plays and pauses.
 type pill struct {
-	anim.Group
-	words   string
-	press   func(*gunim.UI)
-	primary bool
-	// warn shows the pill in amber, for what waits on the user, and menu
-	// a chevron after its words, for a pill that opens a menu.
-	warn       bool
-	menu       bool
-	hover, lit *anim.Float
-	down       *anim.Float
-	held       bool
-	size       geom.Size
+	*widget.Button
+	words               string
+	press               func(*gunim.UI)
+	primary, warn, menu bool
+	lit                 bool
 }
 
 func newPill(words string, press func(*gunim.UI)) *pill {
-	b := &pill{words: words, press: press, hover: anim.NewFloat(0), lit: anim.NewFloat(0), down: anim.NewFloat(0)}
-	b.Add(b.hover, b.lit, b.down)
+	b := &pill{Button: widget.NewButton(words), words: words, press: press}
+	b.KeepFocus = true
+	b.OnClick = func(u *gunim.UI) gunim.Intent {
+		b.press(u)
+		return nil
+	}
 	return b
 }
 
-func (b *pill) setLit(on bool) {
-	b.lit.Animate(map[bool]float32{false: 0, true: 1}[on], anim.Snappy)
-}
+func (b *pill) setLit(on bool) { b.lit = on }
 
-// Focusable implements [gunim.Focusable].
-func (b *pill) Focusable() bool { return false }
-
-// Handle implements [gunim.Handler].
-func (b *pill) Handle(e input.Event, u *gunim.UI) bool {
-	switch e := e.(type) {
-	case input.PointerEnter:
-		b.hover.Animate(1, anim.Snappy)
-	case input.PointerLeave:
-		b.hover.Animate(0, anim.Gentle)
-	case input.PointerDown:
-		if e.Button != input.ButtonPrimary {
-			return false
-		}
-		b.held = true
-		b.down.Animate(1, anim.Spring{Response: 0.12, Damping: 1})
-	case input.PointerUp:
-		if !b.held {
-			return false
-		}
-		b.held = false
-		b.down.Animate(0, anim.Spring{Response: 0.4, Damping: 0.45})
-		if (geom.Rect{Max: b.size.Point()}).Contains(e.Pos) {
-			u.Cue(gunim.CuePress, b)
-			b.press(u)
-		}
-	default:
-		return false
+// Layout implements [gunim.Node]: the button takes the pill's words
+// and states, then lays out as gunim's.
+func (b *pill) Layout(c gunim.Constraints, f gunim.Frame, kids gunim.Children) geom.Size {
+	b.Label, b.Active, b.Chevron = b.words, b.lit && !b.primary, b.menu
+	b.Kind = widget.ButtonPlain
+	if b.primary {
+		b.Kind = widget.ButtonPrimary
 	}
-	u.Invalidate()
-	return true
-}
-
-// Layout implements [gunim.Node]: as wide as its words.
-func (b *pill) Layout(c gunim.Constraints, _ gunim.Frame, _ gunim.Children) geom.Size {
-	b.size = c.Max
-	return c.Max
-}
-
-// Paint implements [gunim.Node].
-func (b *pill) Paint(p *paint.Painter, f gunim.Frame, box geom.Size, _ gunim.Children) {
-	pal := colours(f.Theme)
-	mid := geom.Pt(box.W/2, box.H/2)
-	defer p.Push(paint.Scale(1-0.05*b.down.Value(), mid))()
-	whole := geom.Rect{Max: box.Point()}
-	lit := b.lit.Value()
-	words := mix(pal.quiet(0.8), pal.teal, lit)
-	switch {
-	case b.warn:
-		p.RRect(whole, box.H/2, paint.Solid(faded(pal.amber, 0.16+0.08*b.hover.Value())))
-		p.RRectStroke(whole, box.H/2, paint.Solid(color.NRGBA{}), paint.Stroke{Width: 1, Color: faded(pal.amber, 0.6)})
-		words = pal.amber
-	case b.primary:
-		p.ShadowRRect(whole, box.H/2, paint.Solid(pal.teal), paint.Shadow{Blur: 12 + 8*b.hover.Value(), Color: faded(pal.teal, 0.35)})
-		words = pal.night
-	default:
-		p.RRect(whole, box.H/2, paint.Solid(faded(mix(pal.ink, pal.teal, lit), 0.06+0.06*b.hover.Value()+0.08*lit)))
-		pal.outline(p, whole, box.H/2, 1)
+	b.Ink = theme.Token[color.NRGBA]{}
+	if b.warn {
+		b.Ink = audioui.Near
 	}
-	run := shaped(b.words, 12, true)
-	if !b.menu {
-		run.Paint(p, geom.Pt((box.W-run.Advance)/2, (box.H-15)/2), words)
-		return
-	}
-	x := (box.W - run.Advance - 18) / 2
-	run.Paint(p, geom.Pt(x, (box.H-15)/2), words)
-	widget.PaintIcon(p, f.Theme, icon.ChevronDown, geom.Rc(x+run.Advance+4, (box.H-14)/2, 14, 14), words)
+	return b.Button.Layout(c, f, kids)
 }
 
-// menuPillWidth is the width a pill of words that opens a menu takes.
-func menuPillWidth(words string) float32 { return pillWidth(words) + 18 }
+// menuPillWidth is the width a pill of words that opens a menu takes:
+// its words, and its chevron after them.
+func menuPillWidth(words string) float32 { return pillWidth(words) + 10 + 10 }
 
-// pillWidth is the width a pill of words takes.
-func pillWidth(words string) float32 { return shaped(words, 12, true).Advance + 28 }
+// pillWidth is the width a pill of words takes, at the studio's sizes
+// (studioSizes): its words in the button's face, and its padding.
+func pillWidth(words string) float32 {
+	return float32(math.Ceil(float64(text.InterMedium().Shape(words, studioTextSize).Advance))) + 2*studioButtonPadding
+}

@@ -131,3 +131,51 @@ func TestTheThemeEditorKnowsEveryValueItPutsFirst(t *testing.T) {
 		}
 	}
 }
+
+// Every theme reads, by the rules the studio keeps: text at 4.5 to 1 or
+// more on what it sits on, and each state that marks a choice, a lit
+// button or the track playing at 3 to 1 or more against what is round
+// it.
+func TestEveryThemeReads(t *testing.T) {
+	const text, state = 4.5, 3
+	for _, st := range studioThemes {
+		l := theme.NewLive(st.Theme)
+		pal := colours(l)
+		check := func(least float64, what string, fg, bg color.NRGBA) {
+			t.Helper()
+			bg = over(bg, pal.night)
+			if r := contrast(over(fg, bg), bg); r < least {
+				t.Errorf("%s: %s is %.2f to 1, want %.1f", st.Label, what, r, least)
+			}
+		}
+		grounds := map[string]color.NRGBA{"the background": pal.night, "a panel": pal.panel, "a card": pal.raised}
+		for gn, bg := range grounds {
+			for what, fg := range map[string]color.NRGBA{"text": pal.ink, "the quietest text": pal.quiet(0.35),
+				"teal": pal.teal, "sky": pal.sky, "amber": pal.amber, "coral": pal.coral} {
+				check(text, what+" on "+gn, fg, bg)
+			}
+		}
+		ink := widget.Ink.Get(l)
+		check(text, "a dialog's text", ink, widget.DialogFill.Get(l))
+		check(text, "a caption in a dialog", widget.CaptionInk.Get(l), widget.DialogFill.Get(l))
+		check(text, "a field's text", ink, widget.FieldFill.Get(l))
+		check(text, "a field's placeholder", widget.Placeholder.Get(l), widget.FieldFill.Get(l))
+		check(text, "a menu's text", ink, widget.MenuFill.Get(l))
+		check(text, "a menu's hint", widget.MenuHint.Get(l), widget.MenuFill.Get(l))
+		check(text, "a tooltip", widget.TooltipInk.Get(l), widget.TooltipFill.Get(l))
+		check(text, "a button's words", widget.ButtonInk.GetOr(l, ink), over(widget.ButtonFill.Get(l), pal.panel))
+		check(text, "a primary button's words", widget.ButtonPrimaryInk.Get(l), widget.ButtonPrimaryFill.Get(l))
+		check(text, "a primary button's words under the pointer", widget.ButtonPrimaryInk.Get(l), widget.ButtonPrimaryHover.Get(l))
+		check(text, "a dialog's problem", widget.DialogProblem.Get(l), widget.DialogFill.Get(l))
+		// A track picked: its ring against its row and the list round it.
+		for name, tint := range map[string]color.NRGBA{"A": pal.teal, "B": pal.sky} {
+			row := over(faded(mix(pal.raised, tint, 0.14), 1), pal.panel)
+			ring := faded(tint, 0.8)
+			check(state, "session "+name+"'s ring on its row", ring, row)
+			check(state, "session "+name+"'s ring on the list", ring, pal.panel)
+		}
+		// The accent marks what is chosen: a segment's pill, a focus ring.
+		check(state, "the accent on a panel", widget.Accent.Get(l), pal.panel)
+		check(state, "the accent on the background", widget.Accent.Get(l), pal.night)
+	}
+}

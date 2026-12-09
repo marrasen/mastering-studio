@@ -45,13 +45,14 @@ var (
 	darkColours = palette{
 		ink: rgb(0xec, 0xee, 0xf4), night: rgb(0x0c, 0x0e, 0x13), panel: rgb(0x15, 0x18, 0x20), raised: rgb(0x1d, 0x21, 0x2b),
 		teal: rgb(0x4f, 0xd6, 0xc0), sky: rgb(0x5c, 0xb8, 0xff), amber: rgb(0xff, 0xc8, 0x57), coral: rgb(0xff, 0x6b, 0x5f),
+		lift: 0.25,
 	}
 	// lightColours are soft greys under near-black ink, with every
 	// colour darkened to read on them at 4.5 to 1 or more.
 	lightColours = palette{
 		ink: rgb(0x1b, 0x1f, 0x27), night: rgb(0xdd, 0xe1, 0xe7), panel: rgb(0xec, 0xee, 0xf2), raised: rgb(0xf7, 0xf8, 0xfa),
 		teal: rgb(0x08, 0x66, 0x5a), sky: rgb(0x1a, 0x5a, 0xa0), amber: rgb(0x84, 0x52, 0x00), coral: rgb(0xa3, 0x2b, 0x25),
-		lift: 0.4,
+		lift: 0.5,
 	}
 	// contrastColours are white and full colours on black, every text
 	// at 7 to 1 or more.
@@ -65,20 +66,39 @@ var (
 	dimColours = palette{
 		ink: rgb(0xd9, 0xcf, 0xc0), night: rgb(0x14, 0x11, 0x0e), panel: rgb(0x1b, 0x17, 0x14), raised: rgb(0x24, 0x1f, 0x1a),
 		teal: rgb(0x8f, 0xc7, 0x9a), sky: rgb(0x9a, 0xa7, 0xc7), amber: rgb(0xe0, 0xa8, 0x4e), coral: rgb(0xe0, 0x7a, 0x5f),
-		lift: 0.3,
+		lift: 0.4,
 	}
 )
+
+// The studio's sizes, the same in every theme: text a size under
+// gunim's, as a dense desk of controls wants, and buttons to match.
+const (
+	studioTextSize      = 13
+	studioButtonPadding = 12
+)
+
+// studioSizes are the studio's sizes, laid over every theme last.
+func studioSizes() []theme.Entry {
+	return []theme.Entry{
+		theme.Set(widget.TextSize, studioTextSize),
+		theme.Set(widget.ButtonHeight, 32),
+		theme.Set(widget.ButtonPadding, studioButtonPadding),
+		theme.Set(widget.ButtonSmallHeight, 26),
+		theme.Set(widget.ButtonSmallPadding, 10),
+		theme.Set(widget.ButtonRadius, 8),
+	}
+}
 
 // darkTheme is the studio's own look: gunim's dark widgets in the
 // studio's teal.
 func darkTheme() theme.Theme {
 	return theme.Make(themeName, append(darkColours.entries(),
 		theme.Set(widget.Accent, darkColours.teal),
-		theme.Set(widget.ButtonPrimaryFill, rgb(0x1f, 0x8f, 0x80)),
-		theme.Set(widget.ButtonPrimaryHover, rgb(0x2a, 0xa3, 0x92)),
+		theme.Set(widget.ButtonPrimaryFill, rgb(0x18, 0x7a, 0x6d)),
+		theme.Set(widget.ButtonPrimaryHover, rgb(0x1c, 0x84, 0x75)),
 		theme.Set(widget.ScrollbarHover, faded(darkColours.ink, 0.6)),
 		theme.Set(widget.SplitHot, darkColours.teal),
-		theme.Set(widget.SplitHandle, darkColours.teal))...)
+		theme.Set(widget.SplitHandle, darkColours.teal))...).With(studioSizes()...)
 }
 
 // lightTheme is gunim's light widgets, at the dark theme's sizes, on
@@ -93,6 +113,7 @@ func lightTheme() theme.Theme {
 		theme.Set(widget.ButtonPrimaryFill, c.teal),
 		theme.Set(widget.ButtonPrimaryHover, rgb(0x0b, 0x7a, 0x6b)),
 		theme.Set(widget.DialogFill, c.raised),
+		theme.Set(widget.Placeholder, rgb(0x5b, 0x63, 0x72)),
 		theme.Set(widget.Selection, faded(c.teal, 0.25)),
 		theme.Set(widget.MenuHot, faded(c.teal, 0.16)),
 		theme.Set(widget.LinkInk, c.teal),
@@ -109,6 +130,7 @@ func lightTheme() theme.Theme {
 		th = th.With(theme.Set(t, t.Default()))
 	}
 	th = th.With(theme.Set(widget.Margin, widget.Margin.Default()), theme.Set(widget.CardPadding, widget.CardPadding.Default()))
+	th = th.With(studioSizes()...)
 	th.Name = "light"
 	return th
 }
@@ -142,6 +164,7 @@ func contrastTheme() theme.Theme {
 		theme.Set(widget.FieldBorder, white),
 		theme.Set(widget.Selection, faded(yellow, 0.45)),
 		theme.Set(widget.Placeholder, rgb(0xc8, 0xc8, 0xc8)),
+		theme.Set(widget.CaptionInk, rgb(0xd0, 0xd0, 0xd0)),
 		theme.Set(widget.MenuFill, black),
 		theme.Set(widget.MenuBorder, white),
 		theme.Set(widget.MenuHot, faded(yellow, 0.35)),
@@ -162,6 +185,8 @@ func contrastTheme() theme.Theme {
 		theme.Set(widget.SplitLine, rgb(0x8a, 0x8a, 0x8a)),
 		theme.Set(widget.SplitHot, yellow),
 		theme.Set(widget.SplitHandle, yellow),
+		theme.Set(widget.RowSelectEdge, yellow),
+		theme.Set(widget.ToolbarActiveEdge, yellow),
 		theme.Set(widget.ProgressTrack, rgb(0x8a, 0x8a, 0x8a)),
 		theme.Set(widget.MenubarFill, black),
 		theme.Set(widget.MenubarInk, white),
@@ -173,7 +198,7 @@ func contrastTheme() theme.Theme {
 		theme.Set(widget.ToastInfoInk, c.sky),
 		theme.Set(widget.ToastSuccessInk, c.teal),
 		theme.Set(widget.ToastWarningInk, c.amber),
-		theme.Set(widget.ToastErrorInk, c.coral))...)
+		theme.Set(widget.ToastErrorInk, c.coral))...).With(studioSizes()...)
 }
 
 // dimTheme is a warm, dim dark theme for late sessions: browns, a
@@ -203,6 +228,7 @@ func dimTheme() theme.Theme {
 		theme.Set(widget.FieldBorder, line),
 		theme.Set(widget.Selection, faded(c.teal, 0.3)),
 		theme.Set(widget.Placeholder, hint),
+		theme.Set(widget.CaptionInk, hint),
 		theme.Set(widget.MenuFill, rgb(0x24, 0x1e, 0x19)),
 		theme.Set(widget.MenuBorder, line),
 		theme.Set(widget.MenuHot, faded(c.teal, 0.22)),
@@ -228,7 +254,7 @@ func dimTheme() theme.Theme {
 		theme.Set(widget.ToastInfoInk, c.sky),
 		theme.Set(widget.ToastSuccessInk, c.teal),
 		theme.Set(widget.ToastWarningInk, c.amber),
-		theme.Set(widget.ToastErrorInk, c.coral))...)
+		theme.Set(widget.ToastErrorInk, c.coral))...).With(studioSizes()...)
 }
 
 // studioThemeNamed is the theme called name, or the default theme for

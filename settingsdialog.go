@@ -11,6 +11,7 @@ import (
 
 	"github.com/marrasen/gunim"
 	"github.com/marrasen/gunim/audio/driver"
+	"github.com/marrasen/gunim/geom"
 	"github.com/marrasen/gunim/install"
 	"github.com/marrasen/gunim/theme"
 	"github.com/marrasen/gunim/themeedit"
@@ -100,12 +101,15 @@ type settingsDialog struct {
 	// the first of each in firsts, and shows under it where a driver is
 	// chosen.
 	driver, rate, bits, buffer *widget.Dropdown
-	dither, auto               *widget.Checkbox
-	panel                      *widget.Button
-	now, path, problem         *widget.Label
-	pairs                      *widget.Dropdown
-	firsts                     []int
-	pairFold                   *widget.Fold
+	// pages shows the tab chosen, tab.
+	pages              *widget.Pages
+	tab                int
+	dither, auto       *widget.Checkbox
+	panel              *widget.Button
+	now, path, problem *widget.Label
+	pairs              *widget.Dropdown
+	firsts             []int
+	pairFold           *widget.Fold
 	// The look's: editor edits the theme called editing, and the
 	// dialog is wideLook wide on its tab. Then the updates'.
 	look, updates *widget.Dropdown
@@ -133,7 +137,11 @@ func newSettingsDialog(d SettingsDraft) *settingsDialog {
 	s.pairs.Label = "Outputs"
 	s.setPairs(d, nil)
 	s.pairs.OnChange = func(_ int, _ *gunim.UI) gunim.Intent { return set() }
-	s.pairFold = widget.NewFold(widget.Row(s.pairs), d.Output.Driver != "")
+	// The outputs sit under the driver, the room between them inside the
+	// fold, so a shut fold leaves none.
+	pairRow := widget.NewPad(widget.Row(s.pairs))
+	pairRow.Padding = theme.Fixed(geom.Insets{Top: 8})
+	s.pairFold = widget.NewFold(pairRow, d.Output.Driver != "")
 
 	rates := make([]string, len(outputRates))
 	for i, r := range outputRates {
@@ -165,20 +173,29 @@ func newSettingsDialog(d SettingsDraft) *settingsDialog {
 	s.buffer.SetSelected(nearestBuffer(d.Output.Buffer), nil)
 
 	s.now, s.path, s.problem = widget.NewLabel(""), widget.NewLabel(""), widget.NewLabel("")
-	s.problem.Color = widget.DialogProblem
-	// The panel's button and the outputs show where there is a driver
-	// to choose.
-	output := widget.Row(s.driver)
-	if len(d.Drivers) > 0 {
-		output = widget.Column(widget.Row(s.driver, s.panel), s.pairFold)
+	// How it plays now, under the controls, quieter than they are.
+	for _, l := range []*widget.Label{s.now, s.path, s.problem} {
+		l.Size, l.Color = widget.CaptionSize, widget.CaptionInk
 	}
+	s.problem.Color = widget.DialogProblem
+	// The outputs show where there is a driver to choose, and the
+	// control panel's button where one has a panel: an ASIO driver.
+	output := widget.Row(s.driver)
+	switch {
+	case len(d.Panels) > 0:
+		output = widget.Column(widget.Row(s.driver, s.panel), s.pairFold)
+	case len(d.Drivers) > 0:
+		output = widget.Column(output, s.pairFold)
+	}
+	output.Gap = theme.Fixed[float32](0)
 	sound := widget.NewForm()
 	sound.Add("Output", output).
 		Add("Sample rate", widget.Row(s.rate)).
 		Add("Bit depth", widget.Row(s.bits, s.dither)).
 		Add("Buffer", s.auto).
-		Add("", widget.Row(s.buffer))
-	soundPage := widget.Column(sound, s.now, s.path, s.problem)
+		Add("", widget.Row(s.buffer)).
+		Add("", widget.Column(s.now, s.path, s.problem))
+	soundPage := sound
 
 	labels := make([]string, len(studioThemes))
 	for i, t := range studioThemes {
@@ -220,7 +237,12 @@ func newSettingsDialog(d SettingsDraft) *settingsDialog {
 		Add("", widget.Row(s.check))
 	updatesPage := widget.Column(updates, s.installNote)
 
-	tabs := widget.NewTabs([]string{"Sound", "Look", "Updates"}, soundPage, lookPage, updatesPage)
+	// The titles over the pages, which the dialog fits as each comes in,
+	// its height gliding with them.
+	pages := []gunim.Node{soundPage, lookPage, updatesPage}
+	s.pages = widget.NewPages(soundPage)
+	s.pages.GlideHeight = true
+	tabs := widget.NewTabs([]string{"Sound", "Look", "Updates"})
 	// The theme editor wants room for its controls and its preview side
 	// by side.
 	tabs.OnChange = func(i int, u *gunim.UI) gunim.Intent {
@@ -228,10 +250,18 @@ func newSettingsDialog(d SettingsDraft) *settingsDialog {
 		if i == lookTab {
 			dlg.Width = wideLook
 		}
+		from := geom.Pt(1, 0)
+		if i < s.tab {
+			from = geom.Pt(-1, 0)
+		}
+		s.tab = i
+		s.pages.Show(pages[i], from, u)
 		u.Invalidate()
 		return nil
 	}
-	dlg.Body = tabs
+	body := widget.Column(tabs, s.pages)
+	body.Cross = widget.CrossStretch
+	dlg.Body = body
 	dlg.SetButtons("Done", "")
 	dlg.OnAccept = widget.Sends(SettingsClosed{})
 	dlg.OnDismiss = widget.Sends(SettingsClosed{})

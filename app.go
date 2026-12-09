@@ -998,6 +998,16 @@ func serve(ctx context.Context, c gunim.Client, d *deck, o options) error {
 	if o.play {
 		a.play(0, 10*time.Millisecond)
 	}
+	switch o.open {
+	case "export":
+		a.handle(OpenExport{})
+	case "settings":
+		a.handle(OpenSettings{})
+	case "plugin":
+		if t := a.track(a.Current); t != nil && len(t.Chain) > 0 {
+			a.handle(ShowEditor{Track: t.ID, Slot: t.Chain[0].ID})
+		}
+	}
 	defer a.save()
 	// quit closes the window, where it is kept for the next time: it
 	// leaves as a program quitting does, fading as it goes.

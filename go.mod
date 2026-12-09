@@ -2,7 +2,7 @@ module github.com/marrasen/mastering-studio
 
 go 1.27.1
 
-require github.com/marrasen/gunim v0.0.0-20261209043029-b7dea938bd4b
+require github.com/marrasen/gunim v0.0.0-20261209045850-8cbc5e64610e
 
 require (
 	github.com/ebitengine/purego v0.11.0 // indirect

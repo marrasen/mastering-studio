@@ -126,26 +126,36 @@ func (t *editTools) Children() []gunim.Node {
 }
 
 // Layout implements [gunim.Node]: in a row, as the track's time runs:
-// the fade in, the start, the end, the fade out, the gain.
+// the fade in, the start, the end, the fade out, the gain. The buttons
+// keep their words whole; the values share what room is left, up to
+// their own widths, and the gaps grow to fill the row.
 func (t *editTools) Layout(c gunim.Constraints, _ gunim.Frame, kids gunim.Children) geom.Size {
 	size := c.Max
 	widths := []float32{92, 44, 96, pillWidth("Trim to sound"), 96, pillWidth("End at sound"), 92, 44, 92, pillWidth("Matching…")}
-	var total float32
-	for _, w := range widths {
-		total += w + 8
+	button := func(i int) bool { return i == 3 || i == 5 || i == 9 }
+	const gap = 8
+	var buttons, values float32
+	for i, w := range widths {
+		if button(i) {
+			buttons += w
+		} else {
+			values += w
+		}
 	}
-	scale := min(1, size.W/total)
+	room := size.W - buttons - gap*float32(len(widths)-1)
+	scale := min(1, max(room, 0)/values)
+	spare := max(room-values*scale, 0) / float32(len(widths)-1)
 	x := float32(0)
 	for i, w := range widths {
-		w *= scale
 		h := float32(44)
-		y := (size.H - h) / 2
-		if i == 3 || i == 5 || i == 9 {
-			h, y = 32, (size.H-32)/2
+		if button(i) {
+			h = 32
+		} else {
+			w *= scale
 		}
 		kids.At(i).Layout(gunim.Tight(geom.Sz(w, h)))
-		kids.At(i).Place(geom.Pt(x, y))
-		x += w + 8*scale
+		kids.At(i).Place(geom.Pt(x, (size.H-h)/2))
+		x += w + gap + spare
 	}
 	return size
 }

@@ -170,6 +170,7 @@ These flags help:
 | `-play` | Start playing the track picked. |
 | `-theme NAME` | Open in a theme for this run: `mastering` (Dark), `light`, `contrast` or `dim`. |
 | `-shot FILE` | Write the window to a PNG file after `-after`, then quit. |
+| `-open NAME` | Open the `export` or the `settings` dialog with the window, or `plugin`, the first plugin of the track's chain, as for a shot. |
 | `-write-icon FILE` | Write the icon to a PNG file, then quit. |
 | `-install` | Install this copy with no window, as a script would, then quit. |
 | `-uninstall` | Remove the installed studio, asking first; with `-quiet` too, asking nothing. |
